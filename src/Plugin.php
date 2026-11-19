@@ -7,6 +7,7 @@ namespace Tassi\WooCommerce;
 use Tassi\WooCommerce\Admin\SettingsPage;
 use Tassi\WooCommerce\Api\ClientInterface;
 use Tassi\WooCommerce\Api\WpHttpClient;
+use Tassi\WooCommerce\Product\ProductData;
 use Tassi\WooCommerce\Product\ProductFields;
 use Tassi\WooCommerce\Shipping\RateQuoter;
 use Tassi\WooCommerce\Shipping\TassiShippingMethod;
@@ -47,8 +48,11 @@ final class Plugin
             return $methods;
         });
 
-        // Étape 5 : code SH et pays d'origine sur les produits
-        (new ProductFields())->register();
+        // Étape 5 : code SH et pays d'origine sur les produits.
+        // WooCommerce 11.3+ a ses propres champs « Customs » : on n'ajoute rien en double.
+        if (!ProductData::hasNativeCustoms()) {
+            (new ProductFields())->register();
+        }
 
         // Étape 6 : add_action('woocommerce_order_status_processing', ...)
         // Étape 8 : add_action('rest_api_init', ...)

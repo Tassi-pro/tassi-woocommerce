@@ -6,6 +6,7 @@ namespace Tassi\WooCommerce\Product;
 
 /**
  * Champs « Code SH » et « Pays d'origine » dans l'onglet Expédition des produits et des variations.
+ * Uniquement pour WooCommerce < 11.3 : à partir de 11.3, on utilise les champs « Customs » natifs.
  */
 final class ProductFields
 {

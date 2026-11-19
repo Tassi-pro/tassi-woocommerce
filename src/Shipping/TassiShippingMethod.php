@@ -104,7 +104,12 @@ class TassiShippingMethod extends \WC_Shipping_Method
         $enabled = array_intersect(self::OPTION_TYPES, (array) $this->get_option('options', self::OPTION_TYPES));
 
         try {
-            $quotes = $plugin->rateQuoter()->quote($country, $city, PackageWeight::roundUp($weight));
+            $quotes = $plugin->rateQuoter()->quote([
+                'country' => $country,
+                'city' => $city,
+                'address' => trim((string) ($package['destination']['address'] ?? '') . ' ' . (string) ($package['destination']['address_2'] ?? '')),
+                'postcode' => (string) ($package['destination']['postcode'] ?? ''),
+            ], PackageWeight::roundUp($weight));
         } catch (TassiException $e) {
             $plugin->log('error', 'POST /rates : ' . $e->getMessage());
             $this->addFallbackRate($package);
@@ -130,6 +135,8 @@ class TassiShippingMethod extends \WC_Shipping_Method
                 'meta_data' => [
                     '_tassi_option_type' => $quote['option_type'],
                     '_tassi_quoted_price' => $quote['total_price'],
+                    // Réutilisé à la création de l'expédition (étape 6).
+                    '_tassi_international' => $quote['international'] === null ? '' : ($quote['international'] ? 'yes' : 'no'),
                 ],
             ]);
         }
