@@ -1,0 +1,62 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tassi\WooCommerce\Api;
+
+/**
+ * Ce dont le plugin a besoin de l'API Tassi.
+ *
+ * Implémentée d'abord par WpHttpClient (wp_remote_request), puis par un adaptateur
+ * vers la bibliothèque tassi/tassi-php quand elle sera prête.
+ * Le reste du plugin ne dépend que de cette interface.
+ *
+ * Les réponses sont renvoyées telles que décodées du JSON : montants en chaînes, jamais en flottants.
+ * Les erreurs sont levées en sous-classes de Exception\TassiException.
+ */
+interface ClientInterface
+{
+    /**
+     * POST /rates — tarifs par option (express, economy, standard).
+     *
+     * @param array<string,mixed> $payload
+     * @return array<string,mixed>
+     */
+    public function rates(array $payload): array;
+
+    /**
+     * POST /shipments — crée l'expédition et renvoie ses delivery_options. Rien n'est facturé.
+     *
+     * @param array<string,mixed> $payload
+     * @return array<string,mixed>
+     */
+    public function createShipment(array $payload, string $idempotencyKey): array;
+
+    /**
+     * POST /shipments/confirm — bloque les fonds sur le wallet pour la route choisie.
+     *
+     * @return array<string,mixed>
+     */
+    public function confirmShipment(int $routeId, string $idempotencyKey): array;
+
+    /**
+     * POST /shipments/{id}/cancel — avant la mise en transit.
+     *
+     * @return array<string,mixed>
+     */
+    public function cancelShipment(int $shipmentId, string $idempotencyKey, ?string $reason = null): array;
+
+    /**
+     * GET /packages/{id} — statut, route et événements de suivi.
+     *
+     * @return array<string,mixed>
+     */
+    public function getPackage(int $packageId): array;
+
+    /**
+     * GET /packages/{id}/shipping_labels
+     *
+     * @return array<string,mixed>
+     */
+    public function getShippingLabels(int $packageId): array;
+}
