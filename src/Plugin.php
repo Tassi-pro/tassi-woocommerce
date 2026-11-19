@@ -1,0 +1,103 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tassi\WooCommerce;
+
+use Tassi\WooCommerce\Admin\SettingsPage;
+use Tassi\WooCommerce\Api\ClientInterface;
+use Tassi\WooCommerce\Api\WpHttpClient;
+use Tassi\WooCommerce\Product\ProductFields;
+use Tassi\WooCommerce\Shipping\RateQuoter;
+use Tassi\WooCommerce\Shipping\TassiShippingMethod;
+
+/**
+ * Point d'entrée du plugin : branche les hooks et fabrique les services.
+ */
+final class Plugin
+{
+    /** Délai maximal pour POST /rates : le paiement ne doit pas attendre. */
+    private const RATES_TIMEOUT = 5;
+
+    private static ?self $instance = null;
+    private bool $booted = false;
+    private ?Settings $settings = null;
+
+    public static function instance(): self
+    {
+        return self::$instance ??= new self();
+    }
+
+    public function boot(): void
+    {
+        if ($this->booted) {
+            return;
+        }
+        $this->booted = true;
+
+        add_action('init', [$this, 'loadTextDomain']);
+
+        // Étape 2 : réglages
+        (new SettingsPage($this->settings()))->register();
+
+        // Étape 4 : méthode de livraison
+        add_filter('woocommerce_shipping_methods', static function (array $methods): array {
+            $methods[TassiShippingMethod::ID] = TassiShippingMethod::class;
+
+            return $methods;
+        });
+
+        // Étape 5 : code SH et pays d'origine sur les produits
+        (new ProductFields())->register();
+
+        // Étape 6 : add_action('woocommerce_order_status_processing', ...)
+        // Étape 8 : add_action('rest_api_init', ...)
+    }
+
+    public function loadTextDomain(): void
+    {
+        load_plugin_textdomain('tassi-woocommerce', false, dirname(plugin_basename(TASSI_WC_FILE)) . '/languages');
+    }
+
+    public function settings(): Settings
+    {
+        return $this->settings ??= new Settings();
+    }
+
+    /** Nouveau client à chaque appel : les réglages peuvent avoir changé entre-temps. */
+    public function client(?int $timeout = null): ClientInterface
+    {
+        $settings = $this->settings();
+
+        return new WpHttpClient(
+            $settings->baseUrl(),
+            (string) $settings->apiKey(),
+            $timeout ?? $settings->timeout(),
+            $this->userAgent(),
+        );
+    }
+
+    public function rateQuoter(): RateQuoter
+    {
+        $settings = $this->settings();
+
+        return new RateQuoter(
+            $this->client(min(self::RATES_TIMEOUT, $settings->timeout())),
+            (int) $settings->pickupPointId(),
+            $settings->baseUrl() . '|' . substr(hash('sha256', (string) $settings->apiKey()), 0, 12),
+        );
+    }
+
+    public function userAgent(): string
+    {
+        $wc = defined('WC_VERSION') ? constant('WC_VERSION') : '?';
+
+        return sprintf('tassi-woocommerce/%s (WordPress/%s; WooCommerce/%s)', TASSI_WC_VERSION, get_bloginfo('version'), $wc);
+    }
+
+    /** Journal visible dans WooCommerce › État › Journaux (source « tassi »). */
+    public function log(string $level, string $message): void
+    {
+        wc_get_logger()->log($level, $message, ['source' => 'tassi']);
+    }
+}
