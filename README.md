@@ -22,8 +22,10 @@ Prérequis : WordPress 6.5+, WooCommerce 8.0+, PHP 8.1+.
    la définir dans `wp-config.php` : `define('TASSI_API_KEY', getenv('TASSI_API_KEY'));`
 2. **WooCommerce › Réglages › Expédition › Zones** : ajoutez la méthode « Tassi » aux zones voulues
    (options proposées, frais de secours).
-3. **Produits** : renseignez le poids, et pour l'international le code SH et le pays d'origine
-   (onglet Expédition, aussi par variation).
+3. **Produits** : renseignez le poids. Pour l'international, renseignez aussi le
+   **Commodity code** (code SH) et le **Country of origin** dans la section « Customs »
+   de l'onglet Expédition (WooCommerce 11.3+). Sur une version plus ancienne de
+   WooCommerce, le plugin ajoute ses propres champs « Code SH » et « Pays d'origine ».
 
 La boutique doit être en euros. Les erreurs sont journalisées dans
 **WooCommerce › État › Journaux** (source `tassi`).
