@@ -111,7 +111,16 @@ composer install
 composer test
 ```
 
-Les tests unitaires n'utilisent ni WordPress ni le réseau. La vérification des signatures est faite
+Les tests unitaires n'utilisent ni WordPress ni le réseau.
+
+Tests d'intégration contre la **sandbox** (parcours réel : tarifs, création, rejeu de la clé
+d'idempotence, confirmation, annulation ; erreurs 401, 404 et validation) :
+
+```bash
+TASSI_API_KEY=tassi_sec_... TASSI_PICKUP_POINT_ID=112 composer test:integration
+```
+
+Ils bloquent environ 11 € fictifs puis annulent l'expédition. **Jamais avec une clé de production.** La vérification des signatures est faite
 par `tassi-php` (`Tassi\Webhook`) et testée dans la bibliothèque ; pour vérifier la version installée contre
 l'exemple officiel, copiez le corps de l'exemple de https://docs.tassi.pro/fr/webhooks/signatures
 tel quel, sur une seule ligne et sans retour à la ligne final, dans

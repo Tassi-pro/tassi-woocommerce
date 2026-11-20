@@ -133,7 +133,16 @@ final class ShipmentCreator
                     return;
                 }
 
-                $created = $client->createShipment($payload, ShipmentPayload::idempotencyKey($site, $order->get_id(), 'create', $attempt), $international);
+                $result = ShipmentPayload::create($client, $payload, ShipmentPayload::idempotencyKey($site, $order->get_id(), 'create', $attempt), $international);
+                $created = $result['response'];
+                if ($result['geocoding_fallback']) {
+                    $order->add_order_note(sprintf(
+                        /* translators: 1: adresse saisie, 2: ville */
+                        __('Tassi n\'a pas localisé l\'adresse « %1$s » : expédition créée avec la ville (%2$s), l\'adresse saisie est transmise au transporteur comme point de repère.', 'tassi-woocommerce'),
+                        (string) ($payload['customer']['address'] ?? ''),
+                        (string) ($payload['customer']['city'] ?? ''),
+                    ));
+                }
                 $shipmentId = (int) ($created['shipment']['id'] ?? 0);
                 $order->update_meta_data(OrderMeta::SHIPMENT_ID, (string) $shipmentId);
                 $order->update_meta_data(OrderMeta::TRACKING_NUMBER, (string) ($created['shipment']['tracking_number'] ?? ''));

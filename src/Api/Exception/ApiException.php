@@ -19,7 +19,7 @@ class ApiException extends TassiException
         public readonly array $messages,
         public readonly mixed $errors = null,
     ) {
-        parent::__construct(sprintf('Tassi API %d : %s', $status, implode(' ; ', $messages) ?: 'erreur sans message'), $status);
+        parent::__construct(sprintf('Tassi API %d : %s', $status, $this->describe()), $status);
     }
 
     /**
