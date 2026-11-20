@@ -28,6 +28,13 @@ add_action('before_woocommerce_init', static function (): void {
     }
 });
 
+// Désactivation : on arrête la tâche planifiée de synchronisation.
+register_deactivation_hook(__FILE__, static function (): void {
+    if (function_exists('as_unschedule_all_actions')) {
+        as_unschedule_all_actions('tassi_wc_sync_packages', [], 'tassi');
+    }
+});
+
 add_action('plugins_loaded', static function (): void {
     if (!class_exists('WooCommerce')) {
         return; // "Requires Plugins" empêche déjà l'activation sans WooCommerce.

@@ -69,7 +69,8 @@ final class ShipmentCreator
     public function addOrderAction(array $actions, mixed $order = null): array
     {
         if ($order instanceof \WC_Order && self::tassiShippingItem($order) !== null
-            && $order->get_meta(OrderMeta::STATUS) !== OrderMeta::STATUS_CONFIRMED) {
+            && !in_array($order->get_meta(OrderMeta::STATUS), [OrderMeta::STATUS_CONFIRMED, OrderMeta::STATUS_CANCELLED], true)
+            && !$order->has_status(['cancelled', 'refunded', 'failed'])) {
             $actions[self::ORDER_ACTION] = __('Tassi : créer ou relancer l\'expédition', 'tassi-woocommerce');
         }
 
@@ -99,8 +100,11 @@ final class ShipmentCreator
         $settings = $plugin->settings();
         $shippingItem = self::tassiShippingItem($order);
 
-        if ($shippingItem === null || $order->get_meta(OrderMeta::STATUS) === OrderMeta::STATUS_CONFIRMED) {
+        if ($shippingItem === null || in_array($order->get_meta(OrderMeta::STATUS), [OrderMeta::STATUS_CONFIRMED, OrderMeta::STATUS_CANCELLED], true)) {
             return;
+        }
+        if ($order->has_status(['cancelled', 'refunded', 'failed'])) {
+            return; // Commande annulée entre-temps : ne rien créer chez Tassi.
         }
         if (!$settings->isConfigured()) {
             $this->fail($order, OrderMeta::STATUS_ERROR, __('le plugin n\'est pas configuré (clé API ou point de collecte manquant).', 'tassi-woocommerce'));
@@ -228,7 +232,7 @@ final class ShipmentCreator
         Plugin::instance()->log('error', sprintf('Commande %d : %s', $order->get_id(), $message));
     }
 
-    private static function tassiShippingItem(\WC_Order $order): ?\WC_Order_Item_Shipping
+    public static function tassiShippingItem(\WC_Order $order): ?\WC_Order_Item_Shipping
     {
         foreach ($order->get_shipping_methods() as $item) {
             if ($item->get_method_id() === TassiShippingMethod::ID) {

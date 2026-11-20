@@ -70,6 +70,20 @@ Tassi exige une adresse HTTPS publique : un site local ne peut pas recevoir de w
 - répond `200` immédiatement et traite l'événement en arrière-plan ;
 - ajoute une note à la commande ; un colis livré fait passer une commande « En cours » à « Terminée ».
 
+### Synchronisation de secours
+
+Toutes les heures (Action Scheduler, action `tassi_wc_sync_packages`), le plugin relit chez Tassi
+le statut des colis confirmés et pas encore arrivés (commandes « En cours » ou « En attente » de moins
+de 60 jours, 50 par passage). Si un webhook a été perdu, la commande est quand même mise à jour.
+La tâche est arrêtée à la désactivation du plugin.
+
+### Annulation
+
+Quand une commande passe à **Annulée**, le plugin annule l'expédition chez Tassi
+(`POST /shipments/{id}/cancel`, avec `Idempotency-Key`). C'est possible tant que le colis n'est pas
+parti en transit ; sinon, une note explique le refus de Tassi. Une commande annulée avant la création
+de son expédition n'est jamais envoyée à Tassi.
+
 Tassi exige le **téléphone du destinataire**. Rendez le champ téléphone obligatoire au paiement
 (éditeur de la page Paiement › bloc Adresse › Téléphone « obligatoire »), sinon les commandes sans
 téléphone seront bloquées avec une note.
