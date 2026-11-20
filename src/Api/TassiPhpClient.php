@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tassi\WooCommerce\Api;
 
 use Nyholm\Psr7\Factory\Psr17Factory;
+use Psr\Http\Client\ClientInterface as PsrClient;
 use Tassi\Exception\ApiException as LibApiException;
 use Tassi\Exception\InvalidParametersException;
 use Tassi\Exception\NetworkException;
@@ -30,6 +31,8 @@ final class TassiPhpClient implements ClientInterface
         private string $baseUrl,
         private float $timeout,
         private string $userAgentSuffix,
+        /** Client PSR-18 à utiliser à la place de wp_remote_request() : tests d'intégration hors WordPress. */
+        private ?PsrClient $httpClient = null,
     ) {
     }
 
@@ -106,7 +109,7 @@ final class TassiPhpClient implements ClientInterface
             $factory = new Psr17Factory();
             $this->tassi = new TassiClient($this->apiKey, [
                 'base_url' => $this->baseUrl,
-                'http_client' => new WpPsr18Client($factory, $factory, $this->timeout),
+                'http_client' => $this->httpClient ?? new WpPsr18Client($factory, $factory, $this->timeout),
                 'request_factory' => $factory,
                 'stream_factory' => $factory,
                 'user_agent_suffix' => $this->userAgentSuffix,
