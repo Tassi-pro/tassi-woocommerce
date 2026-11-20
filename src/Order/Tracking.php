@@ -82,20 +82,24 @@ final class Tracking
     }
 
     /**
-     * Lien de téléchargement de l'étiquette la plus récente, ou null s'il n'y en a pas encore.
+     * Lien de téléchargement de l'étiquette la plus récente prête à imprimer, ou null.
+     * L'API renvoie les étiquettes de la plus récente à la plus ancienne.
      * Le lien expire (environ 2 h) : il est relu à chaque clic, jamais enregistré.
      *
      * @param array<string,mixed> $response Réponse de GET /packages/{id}/shipping_labels
      */
     public static function latestLabelUrl(array $response): ?string
     {
-        $labels = array_values(array_filter((array) ($response['shipping_labels'] ?? []), 'is_array'));
-        for ($i = count($labels) - 1; $i >= 0; $i--) {
-            foreach (['download_url', 'url', 'file_url', 'pdf_url'] as $key) {
-                $url = $labels[$i][$key] ?? null;
-                if (is_string($url) && str_starts_with($url, 'https://')) {
-                    return $url;
-                }
+        foreach ((array) ($response['shipping_labels'] ?? []) as $label) {
+            if (!is_array($label)) {
+                continue;
+            }
+            if (isset($label['status']) && !in_array($label['status'], ['generated', 'printed'], true)) {
+                continue; // Étiquette pas encore prête (ou annulée).
+            }
+            $url = $label['download_url'] ?? null;
+            if (is_string($url) && str_starts_with($url, 'https://')) {
+                return $url;
             }
         }
 
