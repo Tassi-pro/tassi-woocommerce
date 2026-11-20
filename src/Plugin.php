@@ -7,6 +7,7 @@ namespace Tassi\WooCommerce;
 use Tassi\WooCommerce\Admin\SettingsPage;
 use Tassi\WooCommerce\Api\ClientInterface;
 use Tassi\WooCommerce\Api\WpHttpClient;
+use Tassi\WooCommerce\Order\ShipmentCreator;
 use Tassi\WooCommerce\Product\ProductData;
 use Tassi\WooCommerce\Product\ProductFields;
 use Tassi\WooCommerce\Shipping\RateQuoter;
@@ -54,7 +55,8 @@ final class Plugin
             (new ProductFields())->register();
         }
 
-        // Étape 6 : add_action('woocommerce_order_status_processing', ...)
+        // Étape 6 : création et confirmation de l'expédition à la validation de la commande
+        (new ShipmentCreator())->register();
         // Étape 8 : add_action('rest_api_init', ...)
     }
 
