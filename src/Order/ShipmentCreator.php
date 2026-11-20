@@ -171,7 +171,7 @@ final class ShipmentCreator
                 /* translators: 1: option, 2: prix, 3: numéro de suivi */
                 __('Tassi : expédition confirmée (option %1$s, %2$s €). Numéro de suivi : %3$s.', 'tassi-woocommerce'),
                 $optionType,
-                (string) $shippingItem->get_meta('_tassi_quoted_price'),
+                wc_format_localized_price((string) $shippingItem->get_meta('_tassi_quoted_price')),
                 (string) $order->get_meta(OrderMeta::TRACKING_NUMBER),
             ));
         } catch (TransportException $e) {

@@ -49,6 +49,11 @@ final class WpHttpClient implements ClientInterface
         return $this->request('GET', "/packages/{$packageId}");
     }
 
+    public function searchShipments(string $query): array
+    {
+        return $this->request('GET', '/shipments/search?' . http_build_query(['q' => $query]));
+    }
+
     public function getShippingLabels(int $packageId): array
     {
         return $this->request('GET', "/packages/{$packageId}/shipping_labels");

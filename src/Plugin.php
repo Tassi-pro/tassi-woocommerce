@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tassi\WooCommerce;
 
+use Tassi\WooCommerce\Admin\OrderMetaBox;
 use Tassi\WooCommerce\Admin\SettingsPage;
 use Tassi\WooCommerce\Api\ClientInterface;
 use Tassi\WooCommerce\Api\WpHttpClient;
@@ -57,6 +58,9 @@ final class Plugin
 
         // Étape 6 : création et confirmation de l'expédition à la validation de la commande
         (new ShipmentCreator())->register();
+        // Étape 7 : étiquette et suivi dans la commande
+        (new OrderMetaBox())->register();
+
         // Étape 8 : add_action('rest_api_init', ...)
     }
 
