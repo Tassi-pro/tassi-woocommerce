@@ -12,6 +12,7 @@ use Tassi\WooCommerce\Order\ShipmentCreator;
 use Tassi\WooCommerce\Product\ProductData;
 use Tassi\WooCommerce\Product\ProductFields;
 use Tassi\WooCommerce\Shipping\RateQuoter;
+use Tassi\WooCommerce\Webhook\WebhookController;
 use Tassi\WooCommerce\Shipping\TassiShippingMethod;
 
 /**
@@ -61,7 +62,8 @@ final class Plugin
         // Étape 7 : étiquette et suivi dans la commande
         (new OrderMetaBox())->register();
 
-        // Étape 8 : add_action('rest_api_init', ...)
+        // Étape 8 : webhooks (mise à jour du statut des colis)
+        (new WebhookController())->register();
     }
 
     public function loadTextDomain(): void

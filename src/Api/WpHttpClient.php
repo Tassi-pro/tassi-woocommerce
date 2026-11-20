@@ -54,6 +54,16 @@ final class WpHttpClient implements ClientInterface
         return $this->request('GET', '/shipments/search?' . http_build_query(['q' => $query]));
     }
 
+    public function createWebhookEndpoint(string $url, array $events, string $description): array
+    {
+        return $this->request('POST', '/webhook_endpoints', ['url' => $url, 'description' => $description, 'enabled_events' => $events]);
+    }
+
+    public function testWebhookEndpoint(int $endpointId): array
+    {
+        return $this->request('POST', "/webhook_endpoints/{$endpointId}/test", []);
+    }
+
     public function getShippingLabels(int $packageId): array
     {
         return $this->request('GET', "/packages/{$packageId}/shipping_labels");

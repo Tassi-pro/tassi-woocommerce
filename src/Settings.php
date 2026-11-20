@@ -20,6 +20,8 @@ final class Settings
     public const OPT_PICKUP_POINT_ID = 'tassi_wc_pickup_point_id';
     public const OPT_ORIGIN_COUNTRY = 'tassi_wc_origin_country';
     public const OPT_TIMEOUT = 'tassi_wc_timeout';
+    public const OPT_WEBHOOK_SECRET = 'tassi_wc_webhook_secret';
+    public const OPT_WEBHOOK_ENDPOINT_ID = 'tassi_wc_webhook_endpoint_id';
 
     public function isProduction(): bool
     {
@@ -53,6 +55,21 @@ final class Settings
     public function apiKeyFromConstant(): bool
     {
         return defined('TASSI_API_KEY');
+    }
+
+    /** Secret de signature des webhooks (whsec_…), stocké chiffré. */
+    public function webhookSecret(): ?string
+    {
+        $stored = (string) get_option(self::OPT_WEBHOOK_SECRET, '');
+
+        return $stored === '' ? null : Crypto::decrypt($stored);
+    }
+
+    public function webhookEndpointId(): ?int
+    {
+        $id = (int) get_option(self::OPT_WEBHOOK_ENDPOINT_ID, 0);
+
+        return $id > 0 ? $id : null;
     }
 
     public function pickupPointId(): ?int

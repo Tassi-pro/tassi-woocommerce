@@ -61,6 +61,21 @@ interface ClientInterface
     public function searchShipments(string $query): array;
 
     /**
+     * POST /webhook_endpoints — le secret n'est renvoyé qu'une fois : l'enregistrer tout de suite.
+     *
+     * @param list<string> $events
+     * @return array<string,mixed>
+     */
+    public function createWebhookEndpoint(string $url, array $events, string $description): array;
+
+    /**
+     * POST /webhook_endpoints/{id}/test — envoie un événement de test signé.
+     *
+     * @return array<string,mixed>
+     */
+    public function testWebhookEndpoint(int $endpointId): array;
+
+    /**
      * GET /packages/{id}/shipping_labels
      *
      * @return array<string,mixed>

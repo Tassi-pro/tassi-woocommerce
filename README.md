@@ -54,12 +54,40 @@ Le bouton **Télécharger l'étiquette** relit le lien du PDF au moment du clic 
 
 Le client voit son numéro de suivi dans le détail de sa commande (Mon compte et page de confirmation).
 
+### Webhooks
+
+Tassi prévient la boutique à chaque changement de statut d'un colis (`package.<statut>`).
+Adresse de réception : `https://votre-boutique/wp-json/tassi-wc/v1/webhook`.
+
+Dans **WooCommerce › Réglages › Expédition › Tassi › Webhooks**, le bouton
+**Déclarer cette adresse chez Tassi** crée l'endpoint et enregistre son secret (renvoyé une seule fois),
+chiffré. **Envoyer un test** demande à Tassi un événement de test.
+Tassi exige une adresse HTTPS publique : un site local ne peut pas recevoir de webhooks.
+
+À la réception, le plugin :
+- vérifie la signature `Tassi-Signature` sur le corps brut (HMAC-SHA256, ±5 minutes), sinon répond `400` ;
+- ignore un événement déjà reçu (même `id`) et un événement plus ancien que l'état connu ;
+- répond `200` immédiatement et traite l'événement en arrière-plan ;
+- ajoute une note à la commande ; un colis livré fait passer une commande « En cours » à « Terminée ».
+
 Tassi exige le **téléphone du destinataire**. Rendez le champ téléphone obligatoire au paiement
 (éditeur de la page Paiement › bloc Adresse › Téléphone « obligatoire »), sinon les commandes sans
 téléphone seront bloquées avec une note.
 
 La boutique doit être en euros. Les erreurs sont journalisées dans
 **WooCommerce › État › Journaux** (source `tassi`).
+
+## Tests
+
+```bash
+composer install
+composer test
+```
+
+Les tests unitaires n'utilisent ni WordPress ni le réseau. Pour activer le test de signature contre
+l'exemple officiel, copiez le corps de l'exemple de https://docs.tassi.pro/fr/webhooks/signatures
+tel quel, sur une seule ligne et sans retour à la ligne final, dans
+`tests/fixtures/webhook-signature-example.json`.
 
 ## Licence
 

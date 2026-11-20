@@ -20,6 +20,10 @@ final class OrderMeta
     /** Nombre de nouveaux essais automatiques après une panne réseau ou une erreur 5xx. */
     public const RETRIES = '_tassi_retries';
 
+    /** Statut du colis côté transporteurs (reçu par webhook), et date de cet état. */
+    public const PACKAGE_STATUS = '_tassi_package_status';
+    public const PACKAGE_UPDATED_AT = '_tassi_package_updated_at';
+
     public const STATUS_PENDING = 'pending';
     public const STATUS_CREATED = 'created';
     public const STATUS_CONFIRMED = 'confirmed';
