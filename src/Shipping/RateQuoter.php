@@ -44,7 +44,7 @@ final class RateQuoter
         }
 
         try {
-            $response = $this->client->rates($payload);
+            $response = self::fetch($this->client, $payload);
         } catch (BusinessRuleException) {
             // « No route available » ou destination introuvable : Tassi ne dessert pas cette adresse.
             set_transient($cacheKey, [], self::NO_ROUTE_TTL);
@@ -56,6 +56,31 @@ final class RateQuoter
         set_transient($cacheKey, $quotes, self::CACHE_TTL);
 
         return $quotes;
+    }
+
+    /**
+     * POST /rates. Si Tassi ne localise pas l'adresse précise (422, ex. « Destination not found »
+     * pour une rue qu'il ne connaît pas), redemande avec la ville et le pays seulement :
+     * une rue inconnue ne doit pas masquer Tassi pour une ville desservie.
+     *
+     * @param array<string,mixed> $payload
+     * @return array<string,mixed>
+     * @throws BusinessRuleException si la ville elle-même n'est pas desservie
+     */
+    public static function fetch(ClientInterface $client, array $payload): array
+    {
+        try {
+            return $client->rates($payload);
+        } catch (BusinessRuleException $e) {
+            $destination = is_array($payload['destination'] ?? null) ? $payload['destination'] : [];
+            if (!isset($destination['address']) && !isset($destination['postal_code'])) {
+                throw $e;
+            }
+            unset($destination['address'], $destination['postal_code']);
+            $payload['destination'] = $destination;
+
+            return $client->rates($payload);
+        }
     }
 
     /**

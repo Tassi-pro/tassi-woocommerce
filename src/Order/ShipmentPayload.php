@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Tassi\WooCommerce\Order;
 
+use Tassi\WooCommerce\Api\ClientInterface;
+use Tassi\WooCommerce\Api\Exception\ApiException;
+use Tassi\WooCommerce\Api\Exception\InvalidRequestException;
 use Tassi\WooCommerce\Product\ProductData;
 use Tassi\WooCommerce\Shipping\PackageWeight;
 
@@ -110,6 +113,64 @@ final class ShipmentPayload
                 'items' => $items,
             ],
         ];
+    }
+
+    /**
+     * POST /shipments, avec un repli si Tassi ne localise pas la rue du destinataire
+     * (400 « Customer invalid » : latitude/longitude manquantes). On renvoie alors la ville
+     * comme adresse, et la rue saisie par le client comme point de repère (landmark) :
+     * le transporteur reçoit toujours le texte exact du client.
+     *
+     * @param array<string,mixed> $payload
+     * @return array{response: array<string,mixed>, geocoding_fallback: bool}
+     */
+    public static function create(ClientInterface $client, array $payload, string $idempotencyKey, bool $international): array
+    {
+        try {
+            return ['response' => $client->createShipment($payload, $idempotencyKey, $international), 'geocoding_fallback' => false];
+        } catch (InvalidRequestException $e) {
+            $fallback = self::withCityAsAddress($payload);
+            if ($fallback === null || !self::isGeocodingError($e)) {
+                throw $e;
+            }
+
+            // Autres paramètres : nouvelle clé, sinon Tassi rejouerait l'erreur.
+            return ['response' => $client->createShipment($fallback, $idempotencyKey . '-city', $international), 'geocoding_fallback' => true];
+        }
+    }
+
+    /** Tassi n'a pas pu calculer les coordonnées GPS de l'adresse du destinataire. */
+    public static function isGeocodingError(ApiException $e): bool
+    {
+        $errors = is_array($e->errors) ? $e->errors : [];
+        if (isset($errors['latitude']) || isset($errors['longitude'])) {
+            return true;
+        }
+
+        return (bool) preg_match('/latitude|longitude|address\s*not\s*found/i', $e->describe());
+    }
+
+    /**
+     * Copie du corps où l'adresse devient la ville, et l'ancienne adresse un repère.
+     * Null si ce repli n'a pas de sens (pas de ville, ou adresse déjà égale à la ville).
+     *
+     * @param array<string,mixed> $payload
+     * @return array<string,mixed>|null
+     */
+    public static function withCityAsAddress(array $payload): ?array
+    {
+        $customer = is_array($payload['customer'] ?? null) ? $payload['customer'] : null;
+        $city = trim((string) ($customer['city'] ?? ''));
+        $address = trim((string) ($customer['address'] ?? ''));
+        if ($customer === null || $city === '' || strcasecmp($address, $city) === 0) {
+            return null;
+        }
+        $landmark = trim((string) ($customer['landmark'] ?? ''));
+        $customer['landmark'] = $landmark === '' ? $address : $address . ' — ' . $landmark;
+        $customer['address'] = $city;
+        $payload['customer'] = $customer;
+
+        return $payload;
     }
 
     /**
