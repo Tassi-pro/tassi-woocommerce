@@ -22,6 +22,27 @@ class ApiException extends TassiException
         parent::__construct(sprintf('Tassi API %d : %s', $status, implode(' ; ', $messages) ?: 'erreur sans message'), $status);
     }
 
+    /**
+     * Messages + détail du champ `errors`, lisible par un marchand.
+     * Ex. : « Customer invalid (customer.email : is invalid ; customer.phone_number : can't be blank) ».
+     */
+    public function describe(): string
+    {
+        $text = implode(' ; ', $this->messages) ?: sprintf('erreur %d', $this->status);
+        $details = [];
+        if (is_array($this->errors)) {
+            foreach ($this->errors as $field => $value) {
+                $values = is_array($value) ? array_filter($value, 'is_scalar') : [$value];
+                $values = array_map('strval', $values);
+                $details[] = is_string($field) ? $field . ' : ' . implode(', ', $values) : implode(', ', $values);
+            }
+        } elseif (is_string($this->errors) && $this->errors !== '') {
+            $details[] = $this->errors;
+        }
+
+        return $details === [] ? $text : $text . ' (' . implode(' ; ', $details) . ')';
+    }
+
     /** @param mixed $body */
     public static function fromResponse(int $status, mixed $body): self
     {
