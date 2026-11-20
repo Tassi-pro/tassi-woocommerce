@@ -42,6 +42,18 @@ le plugin crée l'expédition chez Tassi puis confirme l'option choisie par le c
 - Commande payée au tarif de secours : l'expédition est créée mais pas confirmée ; le marchand
   vérifie le prix puis relance avec la même action.
 
+### Suivi et étiquette
+
+La page de chaque commande expédiée par Tassi affiche un encadré **Expédition Tassi** : numéro de suivi,
+statut (fourni par les transporteurs, jamais modifié par la boutique), livraison estimée, droits et taxes
+estimés à l'international, derniers événements de suivi. Les informations sont gardées 5 minutes ;
+le bouton **Actualiser** les relit tout de suite.
+
+Le bouton **Télécharger l'étiquette** relit le lien du PDF au moment du clic (il expire au bout de
+2 heures). L'étiquette n'existe qu'une fois qu'un transporteur a accepté le transport.
+
+Le client voit son numéro de suivi dans le détail de sa commande (Mon compte et page de confirmation).
+
 Tassi exige le **téléphone du destinataire**. Rendez le champ téléphone obligatoire au paiement
 (éditeur de la page Paiement › bloc Adresse › Téléphone « obligatoire »), sinon les commandes sans
 téléphone seront bloquées avec une note.

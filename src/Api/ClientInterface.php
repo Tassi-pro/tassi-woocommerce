@@ -54,6 +54,13 @@ interface ClientInterface
     public function getPackage(int $packageId): array;
 
     /**
+     * GET /shipments/search?q=… — expéditions, avec leurs événements de suivi (tracking_events).
+     *
+     * @return array<string,mixed>
+     */
+    public function searchShipments(string $query): array;
+
+    /**
      * GET /packages/{id}/shipping_labels
      *
      * @return array<string,mixed>
