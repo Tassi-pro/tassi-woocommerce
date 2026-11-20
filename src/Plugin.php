@@ -8,6 +8,8 @@ use Tassi\WooCommerce\Admin\OrderMetaBox;
 use Tassi\WooCommerce\Admin\SettingsPage;
 use Tassi\WooCommerce\Api\ClientInterface;
 use Tassi\WooCommerce\Api\WpHttpClient;
+use Tassi\WooCommerce\Order\PackageSync;
+use Tassi\WooCommerce\Order\ShipmentCanceller;
 use Tassi\WooCommerce\Order\ShipmentCreator;
 use Tassi\WooCommerce\Product\ProductData;
 use Tassi\WooCommerce\Product\ProductFields;
@@ -64,6 +66,10 @@ final class Plugin
 
         // Étape 8 : webhooks (mise à jour du statut des colis)
         (new WebhookController())->register();
+
+        // Étape 9 : tâche de secours (relecture horaire des colis non livrés) et annulation
+        (new PackageSync())->register();
+        (new ShipmentCanceller())->register();
     }
 
     public function loadTextDomain(): void

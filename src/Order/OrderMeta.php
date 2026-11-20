@@ -13,7 +13,7 @@ final class OrderMeta
     public const TRACKING_NUMBER = '_tassi_tracking_number';
     public const ROUTE_ID = '_tassi_route_id';
     public const OPTION_TYPE = '_tassi_option_type';
-    /** pending | created | confirmed | needs_action | error */
+    /** pending | created | confirmed | needs_action | error | cancelled */
     public const STATUS = '_tassi_status';
     /** Numéro de tentative : change la clé d'idempotence après une erreur corrigée par le marchand. */
     public const ATTEMPT = '_tassi_attempt';
@@ -29,4 +29,5 @@ final class OrderMeta
     public const STATUS_CONFIRMED = 'confirmed';
     public const STATUS_NEEDS_ACTION = 'needs_action';
     public const STATUS_ERROR = 'error';
+    public const STATUS_CANCELLED = 'cancelled';
 }

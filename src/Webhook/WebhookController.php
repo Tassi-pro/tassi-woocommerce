@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Tassi\WooCommerce\Webhook;
 
 use Tassi\WooCommerce\Order\OrderMeta;
-use Tassi\WooCommerce\Order\Tracking;
+use Tassi\WooCommerce\Order\PackageStatusUpdater;
 use Tassi\WooCommerce\Plugin;
 
 /**
@@ -26,10 +26,6 @@ final class WebhookController
     /** Tassi relance pendant environ 3 jours : on retient les id un peu plus longtemps. */
     private const DEDUP_TTL = 4 * DAY_IN_SECONDS;
 
-    /** Statuts qui terminent la livraison avec succès. */
-    private const DELIVERED = ['delivered', 'confirm_delivered'];
-    /** Fins anormales : le marchand doit agir. */
-    private const PROBLEMS = ['route_rejected', 'cancelled', 'returned', 'exception', 'delivery_attempted'];
 
     public static function url(): string
     {
@@ -109,32 +105,8 @@ final class WebhookController
 
             return;
         }
-
-        $knownUpdatedAt = (string) $order->get_meta(OrderMeta::PACKAGE_UPDATED_AT);
-        if ($knownUpdatedAt !== '' && $data['updated_at'] !== '' && strcmp($data['updated_at'], $knownUpdatedAt) < 0) {
-            return; // Événement arrivé en retard : l'état connu est plus récent.
-        }
-
-        $status = $data['status'];
-        $order->update_meta_data(OrderMeta::PACKAGE_STATUS, $status);
-        if ($data['updated_at'] !== '') {
-            $order->update_meta_data(OrderMeta::PACKAGE_UPDATED_AT, $data['updated_at']);
-        }
-        delete_transient('tassi_tracking_' . (int) $order->get_meta(OrderMeta::SHIPMENT_ID));
-
-        $where = is_array($data['event']) && !empty($data['event']['location']) ? ' (' . (string) $data['event']['location'] . ')' : '';
-        $note = sprintf(__('Tassi : colis « %1$s »%2$s.', 'tassi-woocommerce'), Tracking::statusLabel($status), $where);
-
-        if (in_array($status, self::DELIVERED, true) && $order->has_status('processing')) {
-            $order->update_status('completed', $note . ' ' . __('Commande terminée.', 'tassi-woocommerce'));
-
-            return; // update_status enregistre la commande et la note.
-        }
-        if (in_array($status, self::PROBLEMS, true)) {
-            $note .= ' ' . __('Une action du marchand peut être nécessaire.', 'tassi-woocommerce');
-        }
-        $order->save();
-        $order->add_order_note($note);
+        $location = is_array($data['event']) && is_string($data['event']['location'] ?? null) ? $data['event']['location'] : '';
+        PackageStatusUpdater::apply($order, $data['status'], $data['updated_at'], $location);
     }
 
     private static function findOrder(int $packageId, string $orderReference): ?\WC_Order
