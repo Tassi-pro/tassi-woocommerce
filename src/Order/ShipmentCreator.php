@@ -133,7 +133,7 @@ final class ShipmentCreator
                     return;
                 }
 
-                $created = $client->createShipment($payload, ShipmentPayload::idempotencyKey($site, $order->get_id(), 'create', $attempt));
+                $created = $client->createShipment($payload, ShipmentPayload::idempotencyKey($site, $order->get_id(), 'create', $attempt), $international);
                 $shipmentId = (int) ($created['shipment']['id'] ?? 0);
                 $order->update_meta_data(OrderMeta::SHIPMENT_ID, (string) $shipmentId);
                 $order->update_meta_data(OrderMeta::TRACKING_NUMBER, (string) ($created['shipment']['tracking_number'] ?? ''));

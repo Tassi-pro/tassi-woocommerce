@@ -68,9 +68,17 @@ final class ShipmentTest extends TestCase
         $this->assertSame('Pris en charge', $events[0]['description']);
         $this->assertSame([], Tracking::parseEvents($search, 1));
 
+        // L'API renvoie la plus récente en premier ; seules les étiquettes prêtes comptent.
         $this->assertNull(Tracking::latestLabelUrl(['shipping_labels' => []]));
-        $this->assertSame('https://x/2.pdf', Tracking::latestLabelUrl(['shipping_labels' => [['download_url' => 'https://x/1.pdf'], ['download_url' => 'https://x/2.pdf']]]));
-        $this->assertNull(Tracking::latestLabelUrl(['shipping_labels' => [['download_url' => 'http://x/1.pdf']]]));
+        $this->assertSame('https://x/new.pdf', Tracking::latestLabelUrl(['shipping_labels' => [
+            ['status' => 'generated', 'download_url' => 'https://x/new.pdf'],
+            ['status' => 'printed', 'download_url' => 'https://x/old.pdf'],
+        ]]));
+        $this->assertSame('https://x/ok.pdf', Tracking::latestLabelUrl(['shipping_labels' => [
+            ['status' => 'pending', 'download_url' => 'https://x/pending.pdf'],
+            ['status' => 'generated', 'download_url' => 'https://x/ok.pdf'],
+        ]]));
+        $this->assertNull(Tracking::latestLabelUrl(['shipping_labels' => [['status' => 'generated', 'download_url' => 'http://x/1.pdf']]]));
         $this->assertSame('Something new', Tracking::statusLabel('something_new'));
     }
 }

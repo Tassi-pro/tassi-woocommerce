@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tassi\WooCommerce\Webhook;
 
+use Tassi\Exception\SignatureVerificationException;
+use Tassi\Webhook;
 use Tassi\WooCommerce\Order\OrderMeta;
 use Tassi\WooCommerce\Order\PackageStatusUpdater;
 use Tassi\WooCommerce\Plugin;
@@ -54,15 +56,18 @@ final class WebhookController
         $header = $request->get_header('tassi_signature');
         $secret = Plugin::instance()->settings()->webhookSecret();
 
-        if ($secret === null || !WebhookSignature::verify($body, $header, [$secret])) {
-            Plugin::instance()->log('warning', 'Webhook refusé : signature absente ou invalide.');
+        if ($secret === null) {
+            Plugin::instance()->log('warning', 'Webhook refusé : aucun secret de signature dans les réglages.');
 
             return new \WP_REST_Response(['error' => 'invalid_signature'], 400);
         }
+        try {
+            // tassi-php : signature sur le corps brut, ±5 minutes, puis décodage de l'événement.
+            $event = Webhook::constructEvent($body, $header, $secret);
+        } catch (SignatureVerificationException $e) {
+            Plugin::instance()->log('warning', 'Webhook refusé : ' . $e->getMessage());
 
-        $event = json_decode($body, true);
-        if (!is_array($event) || !isset($event['id'])) {
-            return new \WP_REST_Response(['error' => 'invalid_payload'], 400);
+            return new \WP_REST_Response(['error' => 'invalid_signature'], 400);
         }
 
         $eventId = (string) $event['id'];

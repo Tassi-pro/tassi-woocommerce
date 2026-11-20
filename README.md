@@ -12,6 +12,19 @@ composer install
 
 Puis activez « Tassi pour WooCommerce » dans Extensions. WooCommerce doit être actif.
 
+Le plugin s'appuie sur la bibliothèque officielle [`tassi/tassi-php`](https://github.com/Tassi-pro/tassi-php)
+(branche `feat/dayane-work` en attendant la v0.1.0 sur Packagist). `composer install` a besoin d'un
+accès en lecture à ce dépôt : si Composer demande un jeton GitHub, créez-en un
+(<https://github.com/settings/tokens>, droit `repo`) et enregistrez-le avec
+`composer config --global github-oauth.github.com <jeton>`.
+
+Les appels HTTP passent par `wp_remote_request()` (adaptateur PSR-18 `src/Http/WpPsr18Client.php`),
+avec `nyholm/psr7` pour les objets requête/réponse : ni Guzzle ni Symfony HttpClient.
+
+> **Avant une publication** : préfixer les dépendances avec [Strauss](https://github.com/BrianHenryIE/strauss)
+> (préfixe `TassiWC\Vendor\`) pour éviter les conflits avec d'autres plugins qui embarquent
+> `nyholm/psr7` ou les interfaces PSR dans une autre version.
+
 Prérequis : WordPress 6.5+, WooCommerce 8.0+, PHP 8.1+.
 
 ## Configuration
@@ -98,7 +111,8 @@ composer install
 composer test
 ```
 
-Les tests unitaires n'utilisent ni WordPress ni le réseau. Pour activer le test de signature contre
+Les tests unitaires n'utilisent ni WordPress ni le réseau. La vérification des signatures est faite
+par `tassi-php` (`Tassi\Webhook`) et testée dans la bibliothèque ; pour vérifier la version installée contre
 l'exemple officiel, copiez le corps de l'exemple de https://docs.tassi.pro/fr/webhooks/signatures
 tel quel, sur une seule ligne et sans retour à la ligne final, dans
 `tests/fixtures/webhook-signature-example.json`.

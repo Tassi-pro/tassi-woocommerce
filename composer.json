@@ -3,8 +3,17 @@
     "description": "Plugin WooCommerce pour l'API logistique Tassi",
     "type": "wordpress-plugin",
     "license": "MIT",
+    "repositories": [
+        {
+            "type": "vcs",
+            "url": "https://github.com/Tassi-pro/tassi-php"
+        }
+    ],
     "require": {
-        "php": ">=8.1"
+        "php": ">=8.1",
+        "tassi/tassi-php": "dev-feat/dayane-work",
+        "nyholm/psr7": "^1.8",
+        "psr/http-client": "^1.0"
     },
     "require-dev": {
         "phpunit/phpunit": "^10.5"
@@ -19,11 +28,15 @@
             "Tassi\\WooCommerce\\Tests\\": "tests/"
         }
     },
-    "config": {
-        "optimize-autoloader": true,
-        "sort-packages": true
-    },
     "scripts": {
         "test": "phpunit"
-    }
+    },
+    "config": {
+        "optimize-autoloader": true,
+        "sort-packages": true,
+        "allow-plugins": {
+            "php-http/discovery": true
+        }
+    },
+    "prefer-stable": true
 }

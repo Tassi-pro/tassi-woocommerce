@@ -7,8 +7,7 @@ namespace Tassi\WooCommerce\Api;
 /**
  * Ce dont le plugin a besoin de l'API Tassi.
  *
- * Implémentée d'abord par WpHttpClient (wp_remote_request), puis par un adaptateur
- * vers la bibliothèque tassi/tassi-php quand elle sera prête.
+ * Implémentée par TassiPhpClient, avec la bibliothèque officielle tassi/tassi-php.
  * Le reste du plugin ne dépend que de cette interface.
  *
  * Les réponses sont renvoyées telles que décodées du JSON : montants en chaînes, jamais en flottants.
@@ -26,11 +25,12 @@ interface ClientInterface
 
     /**
      * POST /shipments — crée l'expédition et renvoie ses delivery_options. Rien n'est facturé.
+     * $international : le code SH devient obligatoire sur chaque article.
      *
      * @param array<string,mixed> $payload
      * @return array<string,mixed>
      */
-    public function createShipment(array $payload, string $idempotencyKey): array;
+    public function createShipment(array $payload, string $idempotencyKey, bool $international = false): array;
 
     /**
      * POST /shipments/confirm — bloque les fonds sur le wallet pour la route choisie.

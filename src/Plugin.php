@@ -7,7 +7,7 @@ namespace Tassi\WooCommerce;
 use Tassi\WooCommerce\Admin\OrderMetaBox;
 use Tassi\WooCommerce\Admin\SettingsPage;
 use Tassi\WooCommerce\Api\ClientInterface;
-use Tassi\WooCommerce\Api\WpHttpClient;
+use Tassi\WooCommerce\Api\TassiPhpClient;
 use Tassi\WooCommerce\Order\PackageSync;
 use Tassi\WooCommerce\Order\ShipmentCanceller;
 use Tassi\WooCommerce\Order\ShipmentCreator;
@@ -87,11 +87,11 @@ final class Plugin
     {
         $settings = $this->settings();
 
-        return new WpHttpClient(
-            $settings->baseUrl(),
+        return new TassiPhpClient(
             (string) $settings->apiKey(),
-            $timeout ?? $settings->timeout(),
-            $this->userAgent(),
+            $settings->baseUrl(),
+            (float) ($timeout ?? $settings->timeout()),
+            $this->userAgentSuffix(),
         );
     }
 
@@ -106,11 +106,12 @@ final class Plugin
         );
     }
 
-    public function userAgent(): string
+    /** Ajouté au User-Agent de tassi-php : « tassi-php/0.1.0 PHP/8.3 tassi-woocommerce/0.1.0 WordPress/… ». */
+    public function userAgentSuffix(): string
     {
         $wc = defined('WC_VERSION') ? constant('WC_VERSION') : '?';
 
-        return sprintf('tassi-woocommerce/%s (WordPress/%s; WooCommerce/%s)', TASSI_WC_VERSION, get_bloginfo('version'), $wc);
+        return sprintf('tassi-woocommerce/%s WordPress/%s WooCommerce/%s', TASSI_WC_VERSION, get_bloginfo('version'), $wc);
     }
 
     /** Journal visible dans WooCommerce › État › Journaux (source « tassi »). */
