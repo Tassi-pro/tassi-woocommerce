@@ -76,6 +76,21 @@ final class TassiPhpClient implements ClientInterface
         return $this->call(fn (TassiClient $t): array => $t->webhookEndpoints->test($endpointId));
     }
 
+    public function listPickupPoints(): array
+    {
+        return $this->call(fn (TassiClient $t): array => $t->request('GET', '/marketplace_module/pickup_points'));
+    }
+
+    public function createPickupPoint(array $fields): array
+    {
+        return $this->call(fn (TassiClient $t): array => $t->pickupPoints->create($fields));
+    }
+
+    public function listCountries(): array
+    {
+        return $this->call(fn (TassiClient $t): array => $t->request('GET', '/countries'));
+    }
+
     public function getShippingLabels(int $packageId): array
     {
         return $this->call(fn (TassiClient $t): array => $t->labels->list($packageId));

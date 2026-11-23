@@ -32,9 +32,11 @@ final class SettingsPage
         add_filter('woocommerce_admin_settings_sanitize_option_' . Settings::OPT_API_KEY, [$this, 'sanitizeApiKey'], 10, 3);
         add_filter('woocommerce_admin_settings_sanitize_option_' . Settings::OPT_PRODUCTION_URL, [$this, 'sanitizeUrl'], 10, 3);
         add_filter('woocommerce_admin_settings_sanitize_option_' . Settings::OPT_WEBHOOK_SECRET, [$this, 'sanitizeWebhookSecret'], 10, 3);
+        add_filter('woocommerce_admin_settings_sanitize_option_' . Settings::OPT_PICKUP_POINT_ID, static fn ($value, $option, $raw): string => (string) absint($raw), 10, 3);
         add_action('woocommerce_admin_field_tassi_webhook_info', [$this, 'renderWebhookInfo']);
         add_action('admin_post_' . self::WEBHOOK_ACTION, [$this, 'handleWebhookAction']);
         add_action('admin_notices', [$this, 'webhookNotice']);
+        (new PickupPointField($this->settings))->register();
     }
 
     /**
@@ -89,12 +91,9 @@ final class SettingsPage
                 'title' => __('Clé secrète API', 'tassi-woocommerce'),
             ],
             [
-                'type' => 'number',
+                'type' => PickupPointField::TYPE,
                 'id' => Settings::OPT_PICKUP_POINT_ID,
-                'title' => __('ID du point de collecte', 'tassi-woocommerce'),
-                'desc' => __('Visible dans le dashboard Tassi, ou renvoyé par POST /marketplace_module/pickup_points.', 'tassi-woocommerce'),
-                'custom_attributes' => ['min' => 1, 'step' => 1],
-                'default' => '',
+                'title' => __('Point de collecte', 'tassi-woocommerce'),
             ],
             [
                 'type' => 'single_select_country',
