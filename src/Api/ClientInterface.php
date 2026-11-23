@@ -76,6 +76,28 @@ interface ClientInterface
     public function testWebhookEndpoint(int $endpointId): array;
 
     /**
+     * GET /marketplace_module/pickup_points — points de collecte du compte.
+     *
+     * @return array<string,mixed>
+     */
+    public function listPickupPoints(): array;
+
+    /**
+     * POST /marketplace_module/pickup_points — toujours avec latitude et longitude.
+     *
+     * @param array<string,mixed> $fields name, address, city, country_id, phone, latitude, longitude, collection_hours
+     * @return array<string,mixed>
+     */
+    public function createPickupPoint(array $fields): array;
+
+    /**
+     * GET /countries — pays connus de Tassi (id, code ISO, disponibilité).
+     *
+     * @return array<string,mixed>
+     */
+    public function listCountries(): array;
+
+    /**
      * GET /packages/{id}/shipping_labels
      *
      * @return array<string,mixed>

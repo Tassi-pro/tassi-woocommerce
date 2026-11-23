@@ -29,8 +29,11 @@ Prérequis : WordPress 6.5+, WooCommerce 8.0+, PHP 8.1+.
 
 ## Configuration
 
-1. **WooCommerce › Réglages › Expédition › Tassi** : environnement, clé secrète `tassi_sec_…`,
-   ID du point de collecte, pays du point de collecte.
+1. **WooCommerce › Réglages › Expédition › Tassi** : environnement et clé secrète `tassi_sec_…`
+   (enregistrer), puis **point de collecte** : choisir un point existant du compte dans la liste, ou
+   en créer un avec le formulaire « Créer un nouveau point de collecte » (nom, adresse, ville, pays,
+   téléphone, **latitude et longitude**, horaires). À la création, le plugin sélectionne le point,
+   règle le pays d'origine et vérifie qu'un tarif test fonctionne depuis ce point.
    La clé est chiffrée en base et n'est jamais réaffichée. En développement, vous pouvez aussi
    la définir dans `wp-config.php` : `define('TASSI_API_KEY', getenv('TASSI_API_KEY'));`
 2. **WooCommerce › Réglages › Expédition › Zones** : ajoutez la méthode « Tassi » aux zones voulues

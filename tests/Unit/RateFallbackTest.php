@@ -40,6 +40,9 @@ final class RateFallbackTest extends TestCase
             public function createWebhookEndpoint(string $url, array $events, string $description): array { return []; }
             public function testWebhookEndpoint(int $endpointId): array { return []; }
             public function getShippingLabels(int $packageId): array { return []; }
+            public function listPickupPoints(): array { return []; }
+            public function createPickupPoint(array $fields): array { return []; }
+            public function listCountries(): array { return []; }
         };
     }
 
