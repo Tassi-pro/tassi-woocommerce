@@ -90,15 +90,25 @@ class TassiShippingMethod extends \WC_Shipping_Method
         $contents = (array) ($package['contents'] ?? []);
         $weight = PackageWeight::kilograms($contents);
         if ($weight === null) {
-            $plugin->log('warning', 'Tarif impossible : un produit du panier n\'a pas de poids.');
+            $plugin->logOnce('no-weight', self::productNames($contents, static fn (\WC_Product $p): bool => (float) $p->get_weight() <= 0), static fn (string $names): string => sprintf(
+                'Tassi masqué au paiement : pas de poids pour %s. Renseignez le poids (onglet Expédition du produit).',
+                $names,
+            ));
 
             return;
         }
 
-        if ($country !== $settings->originCountry() && !$this->allHaveHsCode($contents)) {
-            $plugin->log('warning', sprintf('Livraison internationale vers %s masquée : un produit n\'a pas de code SH.', $country));
+        if ($country !== $settings->originCountry()) {
+            $missing = self::productNames($contents, static fn (\WC_Product $p): bool => ProductData::hsCode($p) === null);
+            if ($missing !== []) {
+                $plugin->logOnce('no-hs-' . $country, $missing, static fn (string $names): string => sprintf(
+                    'Livraison internationale vers %s masquée : pas de code SH pour %s. Renseignez « Commodity code » (onglet Expédition › Customs du produit).',
+                    $country,
+                    $names,
+                ));
 
-            return;
+                return;
+            }
         }
 
         $enabled = array_intersect(self::OPTION_TYPES, (array) $this->get_option('options', self::OPTION_TYPES));
@@ -162,16 +172,23 @@ class TassiShippingMethod extends \WC_Shipping_Method
         ]);
     }
 
-    /** @param array<int|string,array<string,mixed>> $contents */
-    private function allHaveHsCode(array $contents): bool
+    /**
+     * Noms des produits à expédier qui vérifient $condition (ex. : sans poids, sans code SH).
+     *
+     * @param array<int|string,array<string,mixed>> $contents
+     * @param callable(\WC_Product): bool $condition
+     * @return list<string>
+     */
+    private static function productNames(array $contents, callable $condition): array
     {
+        $names = [];
         foreach ($contents as $item) {
             $product = $item['data'] ?? null;
-            if ($product instanceof \WC_Product && $product->needs_shipping() && ProductData::hsCode($product) === null) {
-                return false;
+            if ($product instanceof \WC_Product && $product->needs_shipping() && $condition($product)) {
+                $names[$product->get_id()] = sprintf('« %s » (n° %d)', $product->get_name(), $product->get_id());
             }
         }
 
-        return true;
+        return array_values($names);
     }
 }
