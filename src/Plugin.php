@@ -114,6 +114,24 @@ final class Plugin
         return sprintf('tassi-woocommerce/%s WordPress/%s WooCommerce/%s', TASSI_WC_VERSION, get_bloginfo('version'), $wc);
     }
 
+    /**
+     * Avertissement écrit au plus une fois par jour pour un même problème et les mêmes produits :
+     * le paiement recalcule la livraison à chaque champ modifié, le journal ne doit pas se répéter.
+     *
+     * @param list<string> $subjects Produits ou destinations concernés.
+     * @param callable(string): string $message Reçoit la liste des sujets, séparés par des virgules.
+     */
+    public function logOnce(string $problem, array $subjects, callable $message, string $level = 'warning'): void
+    {
+        sort($subjects);
+        $key = 'tassi_logged_' . md5($problem . '|' . implode('|', $subjects));
+        if (get_transient($key) !== false) {
+            return;
+        }
+        set_transient($key, 1, DAY_IN_SECONDS);
+        $this->log($level, $message(implode(', ', $subjects)));
+    }
+
     /** Journal visible dans WooCommerce › État › Journaux (source « tassi »). */
     public function log(string $level, string $message): void
     {

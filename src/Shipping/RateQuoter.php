@@ -7,6 +7,7 @@ namespace Tassi\WooCommerce\Shipping;
 use Tassi\WooCommerce\Api\ClientInterface;
 use Tassi\WooCommerce\Api\Exception\BusinessRuleException;
 use Tassi\WooCommerce\Api\Exception\NotFoundException;
+use Tassi\WooCommerce\Plugin;
 
 /**
  * Appelle POST /rates avec un cache court par destination et poids.
@@ -45,9 +46,15 @@ final class RateQuoter
 
         try {
             $response = self::fetch($this->client, $payload);
-        } catch (BusinessRuleException) {
+        } catch (BusinessRuleException $e) {
             // « No route available » ou destination introuvable : Tassi ne dessert pas cette adresse.
             set_transient($cacheKey, [], self::NO_ROUTE_TTL);
+            $where = trim(($payload['destination']['city'] ?? '') . ', ' . ($payload['destination']['country_code'] ?? ''), ', ');
+            Plugin::instance()->logOnce('no-route', [$where], static fn (string $place): string => sprintf(
+                'Tassi ne dessert pas %s (%s) : la livraison Tassi n\'y est pas proposée.',
+                $place,
+                $e->describe(),
+            ), 'info');
 
             return [];
         }
