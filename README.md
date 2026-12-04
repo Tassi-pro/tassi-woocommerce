@@ -1,33 +1,43 @@
-# Tassi pour WooCommerce
+# Tassi for WooCommerce
 
-Frais de port, expéditions, étiquettes et suivi avec l'API logistique [Tassi](https://docs.tassi.pro).
+Live shipping rates, shipments, labels and tracking with the [Tassi](https://docs.tassi.pro) logistics API.
 
-## Installation (développement)
+Requires WordPress 6.5+, WooCommerce 8.0+, PHP 8.1+, and a shop in euros.
 
-```bash
-git clone git@github.com:Tassi-pro/tassi-woocommerce.git wp-content/plugins/tassi-woocommerce
-cd wp-content/plugins/tassi-woocommerce
-composer install
-```
+## Install
 
-Puis activez « Tassi pour WooCommerce » dans Extensions. WooCommerce doit être actif.
+Download `tassi-woocommerce-<version>.zip` from the [releases](https://github.com/Tassi-pro/tassi-woocommerce/releases),
+then **Plugins › Add New › Upload Plugin**. The zip contains its dependencies.
 
-Prérequis : WordPress 6.5+, WooCommerce 8.0+, PHP 8.1+.
+## Configure
 
-## Configuration
+1. **WooCommerce › Settings › Shipping › Tassi**: choose the environment, paste your `tassi_sec_…` secret key and save.
+   Then pick a pickup point, or create one with its GPS coordinates.
+2. In the same page, click **Declare this address at Tassi** so package statuses arrive by webhook
+   (the shop needs a public HTTPS address).
+3. **WooCommerce › Settings › Shipping › Zones**: add the **Tassi** method to your zones.
+4. Products need a weight. International shipping also needs an HS code ("Commodity code" in the Customs section).
+5. Make the phone number required at checkout: Tassi needs it.
 
-1. **WooCommerce › Réglages › Expédition › Tassi** : environnement, clé secrète `tassi_sec_…`,
-   ID du point de collecte, pays du point de collecte.
-   La clé est chiffrée en base et n'est jamais réaffichée. En développement, vous pouvez aussi
-   la définir dans `wp-config.php` : `define('TASSI_API_KEY', getenv('TASSI_API_KEY'));`
-2. **WooCommerce › Réglages › Expédition › Zones** : ajoutez la méthode « Tassi » aux zones voulues
-   (options proposées, frais de secours).
-3. **Produits** : renseignez le poids, et pour l'international le code SH et le pays d'origine
-   (onglet Expédition, aussi par variation).
+Switching between sandbox and production clears the pickup point and the webhook: set them again.
 
-La boutique doit être en euros. Les erreurs sont journalisées dans
-**WooCommerce › État › Journaux** (source `tassi`).
+## How it works
 
-## Licence
+- **Checkout**: rates come from Tassi for each option (express, standard, economy). If Tassi does not answer in time,
+  an optional fallback rate is offered.
+- **Paid order**: the shipment is created and the option paid by the customer is confirmed, in the background.
+  Requests carry an Idempotency-Key, so a retry never creates a second shipment.
+  Temporary failures are retried automatically; anything else adds a note to the order, and the
+  **Tassi: create or retry the shipment** order action tries again once fixed.
+- **Tracking**: the order page shows the status, tracking events and a link to the label. Statuses arrive by webhook,
+  with an hourly check as a safety net. A delivered package completes the order.
+- **Cancelled order**: the shipment is cancelled at Tassi while the package has not left.
 
-MIT
+Errors are logged in **WooCommerce › Status › Logs** (source `tassi`).
+
+## Support
+
+- Tassi API documentation: https://docs.tassi.pro
+- Issues: https://github.com/Tassi-pro/tassi-woocommerce/issues
+
+Development: see [CONTRIBUTING.md](CONTRIBUTING.md). License: MIT.
