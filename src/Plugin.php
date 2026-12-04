@@ -89,7 +89,7 @@ final class Plugin
 
         return new TassiPhpClient(
             (string) $settings->apiKey(),
-            $settings->baseUrl(),
+            $settings->environment(),
             (float) ($timeout ?? $settings->timeout()),
             $this->userAgentSuffix(),
         );
@@ -102,7 +102,7 @@ final class Plugin
         return new RateQuoter(
             $this->client(min(self::RATES_TIMEOUT, $settings->timeout())),
             (int) $settings->pickupPointId(),
-            $settings->baseUrl() . '|' . substr(hash('sha256', (string) $settings->apiKey()), 0, 12),
+            $settings->environment() . '|' . substr(hash('sha256', (string) $settings->apiKey()), 0, 12),
         );
     }
 

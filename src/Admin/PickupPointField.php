@@ -49,7 +49,7 @@ final class PickupPointField
         $countries = [];
         $error = null;
 
-        if ($this->settings->apiKey() !== null && $this->settings->baseUrl() !== '') {
+        if ($this->settings->apiKey() !== null) {
             try {
                 $points = $this->points();
                 $countries = $this->countries();

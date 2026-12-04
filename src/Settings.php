@@ -11,11 +11,9 @@ use Tassi\WooCommerce\Support\Crypto;
  */
 final class Settings
 {
-    public const SANDBOX_URL = 'https://sandbox-api.tassi.pro';
     public const DEFAULT_TIMEOUT = 10;
 
     public const OPT_ENVIRONMENT = 'tassi_wc_environment';
-    public const OPT_PRODUCTION_URL = 'tassi_wc_production_url';
     public const OPT_API_KEY = 'tassi_wc_api_key';
     public const OPT_PICKUP_POINT_ID = 'tassi_wc_pickup_point_id';
     public const OPT_ORIGIN_COUNTRY = 'tassi_wc_origin_country';
@@ -28,14 +26,10 @@ final class Settings
         return get_option(self::OPT_ENVIRONMENT, 'sandbox') === 'production';
     }
 
-    /** Chaîne vide si la production est choisie sans URL : le plugin reste alors inactif. */
-    public function baseUrl(): string
+    /** « sandbox » ou « production » : tassi-php en déduit l'URL de l'API. */
+    public function environment(): string
     {
-        if (!$this->isProduction()) {
-            return self::SANDBOX_URL;
-        }
-
-        return untrailingslashit(trim((string) get_option(self::OPT_PRODUCTION_URL, '')));
+        return $this->isProduction() ? 'production' : 'sandbox';
     }
 
     /**
@@ -99,6 +93,6 @@ final class Settings
 
     public function isConfigured(): bool
     {
-        return $this->baseUrl() !== '' && $this->apiKey() !== null && $this->pickupPointId() !== null;
+        return $this->apiKey() !== null && $this->pickupPointId() !== null;
     }
 }

@@ -23,13 +23,11 @@ use Tassi\WooCommerce\Shipping\RateQuoter;
  */
 final class SandboxFlowTest extends TestCase
 {
-    private const SANDBOX = 'https://sandbox-api.tassi.pro';
-
     private static function client(?string $key = null): TassiPhpClient
     {
         return new TassiPhpClient(
             $key ?? (string) getenv('TASSI_API_KEY'),
-            self::SANDBOX,
+            'sandbox',
             15.0,
             'tassi-woocommerce-tests',
             new Psr18Client(),

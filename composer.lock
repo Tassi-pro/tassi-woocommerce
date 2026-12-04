@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "4e46de940ec56799f7cadfaa43e662d9",
+    "content-hash": "90e2e55c3b887ae5f9f04283c34fcb15",
     "packages": [
         {
             "name": "nyholm/psr7",
@@ -325,16 +325,16 @@
         },
         {
             "name": "tassi/tassi-php",
-            "version": "dev-feat/dayane-work",
+            "version": "v0.1.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/Tassi-pro/tassi-php.git",
-                "reference": "c09f6b731d3412eb90e0963f76c406dd87cdcfba"
+                "reference": "6310a862ccf3220a410eda8d6e1a2413a245c056"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/Tassi-pro/tassi-php/zipball/c09f6b731d3412eb90e0963f76c406dd87cdcfba",
-                "reference": "c09f6b731d3412eb90e0963f76c406dd87cdcfba",
+                "url": "https://api.github.com/repos/Tassi-pro/tassi-php/zipball/6310a862ccf3220a410eda8d6e1a2413a245c056",
+                "reference": "6310a862ccf3220a410eda8d6e1a2413a245c056",
                 "shasum": ""
             },
             "require": {
@@ -355,34 +355,22 @@
                     "Tassi\\": "src/"
                 }
             },
-            "autoload-dev": {
-                "psr-4": {
-                    "Tassi\\Tests\\": "tests/"
-                }
-            },
-            "scripts": {
-                "test": [
-                    "phpunit --testsuite unit"
-                ],
-                "test:integration": [
-                    "phpunit --testsuite integration"
-                ]
-            },
+            "notification-url": "https://packagist.org/downloads/",
             "license": [
                 "MIT"
             ],
             "authors": [
                 {
-                    "name": "Dayane BAKARI",
-                    "email": "dayanetrunks@gmail.com"
+                    "name": "Dayane BAKARI"
                 }
             ],
-            "description": "Bibliothèque PHP officielle de l'API logistique Tassi",
+            "description": "Official PHP library for the Tassi logistics API",
+            "homepage": "https://docs.tassi.pro",
             "support": {
-                "source": "https://github.com/Tassi-pro/tassi-php/tree/feat/dayane-work",
-                "issues": "https://github.com/Tassi-pro/tassi-php/issues"
+                "issues": "https://github.com/Tassi-pro/tassi-php/issues",
+                "source": "https://github.com/Tassi-pro/tassi-php/tree/v0.1.1"
             },
-            "time": "2026-11-16T19:37:26+00:00"
+            "time": "2026-12-04T10:14:33+00:00"
         }
     ],
     "packages-dev": [
@@ -2565,9 +2553,7 @@
     ],
     "aliases": [],
     "minimum-stability": "stable",
-    "stability-flags": {
-        "tassi/tassi-php": 20
-    },
+    "stability-flags": [],
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {

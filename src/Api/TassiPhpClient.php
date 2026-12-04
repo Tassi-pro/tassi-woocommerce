@@ -28,7 +28,8 @@ final class TassiPhpClient implements ClientInterface
 
     public function __construct(
         private string $apiKey,
-        private string $baseUrl,
+        /** « sandbox » ou « production ». */
+        private string $environment,
         private float $timeout,
         private string $userAgentSuffix,
         /** Client PSR-18 à utiliser à la place de wp_remote_request() : tests d'intégration hors WordPress. */
@@ -113,7 +114,7 @@ final class TassiPhpClient implements ClientInterface
         } catch (NetworkException $e) {
             throw new TransportException($e->getMessage(), 0, $e);
         } catch (LibTassiException | \InvalidArgumentException $e) {
-            // Clé ou URL refusée par la bibliothèque, réponse illisible…
+            // Clé ou environnement refusé par la bibliothèque, réponse illisible…
             throw new TransportException($e->getMessage(), 0, $e);
         }
     }
@@ -123,7 +124,7 @@ final class TassiPhpClient implements ClientInterface
         if ($this->tassi === null) {
             $factory = new Psr17Factory();
             $this->tassi = new TassiClient($this->apiKey, [
-                'base_url' => $this->baseUrl,
+                'environment' => $this->environment,
                 'http_client' => $this->httpClient ?? new WpPsr18Client($factory, $factory, $this->timeout),
                 'request_factory' => $factory,
                 'stream_factory' => $factory,

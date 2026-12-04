@@ -12,11 +12,9 @@ composer install
 
 Puis activez « Tassi pour WooCommerce » dans Extensions. WooCommerce doit être actif.
 
-Le plugin s'appuie sur la bibliothèque officielle [`tassi/tassi-php`](https://github.com/Tassi-pro/tassi-php)
-(branche `feat/dayane-work` en attendant la v0.1.0 sur Packagist). `composer install` a besoin d'un
-accès en lecture à ce dépôt : si Composer demande un jeton GitHub, créez-en un
-(<https://github.com/settings/tokens>, droit `repo`) et enregistrez-le avec
-`composer config --global github-oauth.github.com <jeton>`.
+Le plugin s'appuie sur la bibliothèque officielle [`tassi/tassi-php`](https://packagist.org/packages/tassi/tassi-php)
+(`^0.1`, publiée sur Packagist). La bibliothèque connaît les URL de l'API : le plugin ne lui passe
+que l'environnement choisi dans les réglages (`sandbox` ou `production`).
 
 Les appels HTTP passent par `wp_remote_request()` (adaptateur PSR-18 `src/Http/WpPsr18Client.php`),
 avec `nyholm/psr7` pour les objets requête/réponse : ni Guzzle ni Symfony HttpClient.

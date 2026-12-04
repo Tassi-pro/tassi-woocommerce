@@ -30,7 +30,6 @@ final class SettingsPage
         add_filter('woocommerce_get_settings_shipping', [$this, 'fields'], 10, 2);
         add_action('woocommerce_admin_field_tassi_secret', [$this, 'renderSecretField']);
         add_filter('woocommerce_admin_settings_sanitize_option_' . Settings::OPT_API_KEY, [$this, 'sanitizeApiKey'], 10, 3);
-        add_filter('woocommerce_admin_settings_sanitize_option_' . Settings::OPT_PRODUCTION_URL, [$this, 'sanitizeUrl'], 10, 3);
         add_filter('woocommerce_admin_settings_sanitize_option_' . Settings::OPT_WEBHOOK_SECRET, [$this, 'sanitizeWebhookSecret'], 10, 3);
         add_filter('woocommerce_admin_settings_sanitize_option_' . Settings::OPT_PICKUP_POINT_ID, static fn ($value, $option, $raw): string => (string) absint($raw), 10, 3);
         add_action('woocommerce_admin_field_tassi_webhook_info', [$this, 'renderWebhookInfo']);
@@ -76,14 +75,6 @@ final class SettingsPage
                     'sandbox' => __('Sandbox (paiements fictifs)', 'tassi-woocommerce'),
                     'production' => __('Production', 'tassi-woocommerce'),
                 ],
-            ],
-            [
-                'type' => 'url',
-                'id' => Settings::OPT_PRODUCTION_URL,
-                'title' => __('URL de l\'API (production)', 'tassi-woocommerce'),
-                'desc' => __('Utilisée seulement en production. La sandbox utilise toujours ', 'tassi-woocommerce') . Settings::SANDBOX_URL,
-                'desc_tip' => false,
-                'default' => '',
             ],
             [
                 'type' => 'tassi_secret',
@@ -279,17 +270,5 @@ final class SettingsPage
         if (isset($messages[$result])) {
             printf('<div class="notice notice-%s is-dismissible"><p>%s</p></div>', esc_attr($messages[$result][0]), esc_html($messages[$result][1]));
         }
-    }
-
-    /**
-     * @param mixed $value
-     * @param array<string,mixed> $option
-     * @param mixed $raw
-     */
-    public function sanitizeUrl($value, array $option, $raw): string
-    {
-        $url = esc_url_raw(trim((string) $raw), ['https']);
-
-        return untrailingslashit($url);
     }
 }
