@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace Tassi\WooCommerce\Order;
 
-use Tassi\WooCommerce\Api\Exception\AuthenticationException;
-use Tassi\WooCommerce\Api\Exception\TassiException;
+use Tassi\Exception\AuthenticationException;
+use Tassi\Exception\TassiException;
 use Tassi\WooCommerce\Plugin;
 
 /**
- * Étape 9 : tâche de secours. Toutes les heures, relit chez Tassi le statut des colis
- * confirmés et pas encore arrivés, au cas où un webhook aurait été perdu.
+ * Safety net: every hour, reads at Tassi the status of confirmed packages that have not
+ * arrived yet, in case a webhook was lost.
  */
 final class PackageSync
 {
@@ -51,7 +51,13 @@ final class PackageSync
             return;
         }
 
-        $client = $plugin->client();
+        try {
+            $client = $plugin->client();
+        } catch (TassiException $e) {
+            $plugin->log('error', 'Sync stopped: ' . $e->getMessage());
+
+            return;
+        }
         $updated = 0;
         foreach ($orders as $order) {
             $shipmentId = (int) $order->get_meta(OrderMeta::SHIPMENT_ID);
@@ -59,13 +65,13 @@ final class PackageSync
                 continue;
             }
             try {
-                $package = $client->getPackage($shipmentId)['package'] ?? [];
-            } catch (AuthenticationException $e) {
-                $plugin->log('error', 'Synchronisation arrêtée : clé API refusée.');
+                $package = $client->shipments->get($shipmentId)['package'] ?? [];
+            } catch (AuthenticationException) {
+                $plugin->log('error', 'Sync stopped: API key refused.');
 
                 return;
             } catch (TassiException $e) {
-                $plugin->log('warning', sprintf('Synchronisation de la commande %d : %s', $order->get_id(), $e->getMessage()));
+                $plugin->log('warning', sprintf('Sync of order %d: %s', $order->get_id(), $e->getMessage()));
                 continue;
             }
             if (!is_array($package)) {
@@ -78,7 +84,7 @@ final class PackageSync
             }
         }
         if ($updated > 0) {
-            $plugin->log('info', sprintf('Synchronisation : %d commande(s) mise(s) à jour.', $updated));
+            $plugin->log('info', sprintf('Sync: %d order(s) updated.', $updated));
         }
     }
 }

@@ -25,8 +25,8 @@ final class PickupPointsTest extends TestCase
     public function testPickupPointsList(): void
     {
         $points = PickupPoints::parseList(['pickup_points' => [
-            ['id' => 112, 'name' => 'Entrepôt Cotonou', 'address' => 'Rue 12.150', 'city' => 'Cotonou', 'country_id' => 5, 'serviceable' => true, 'is_active' => true],
-            ['name' => 'sans id'],
+            ['id' => 112, 'name' => 'Cotonou warehouse', 'address' => 'Rue 12.150', 'city' => 'Cotonou', 'country_id' => 5, 'serviceable' => true, 'is_active' => true],
+            ['name' => 'no id'],
         ], 'meta' => []]);
 
         $this->assertCount(1, $points);
@@ -38,7 +38,7 @@ final class PickupPointsTest extends TestCase
     {
         $problems = [];
         $payload = PickupPoints::buildCreatePayload([
-            'name' => 'Entrepôt', 'address' => 'Rue 12.150', 'city' => 'Cotonou', 'country_id' => '5',
+            'name' => 'Warehouse', 'address' => 'Rue 12.150', 'city' => 'Cotonou', 'country_id' => '5',
             'phone' => '+2290197000000', 'latitude' => '6,3654', 'longitude' => '2.4183', 'open' => '09:00', 'close' => '',
         ], $problems);
 
@@ -52,6 +52,6 @@ final class PickupPointsTest extends TestCase
     {
         $problems = [];
         $this->assertNull(PickupPoints::buildCreatePayload(['name' => 'X', 'latitude' => '95', 'longitude' => 'abc'], $problems));
-        $this->assertCount(6, $problems); // adresse, ville, téléphone, pays, latitude, longitude
+        $this->assertCount(6, $problems); // address, city, phone, country, latitude, longitude
     }
 }

@@ -9,9 +9,9 @@ use Tassi\Exception\SignatureVerificationException;
 use Tassi\Webhook;
 
 /**
- * La vérification des signatures est faite par tassi-php (Tassi\Webhook), testée dans la bibliothèque.
- * Ici : on vérifie que la version installée accepte l'exemple officiel de la documentation,
- * avec exactement les paramètres utilisés par WebhookController.
+ * Signatures are checked by tassi-php (Tassi\Webhook), tested in the library.
+ * Here: the installed version accepts the official documentation example,
+ * with exactly the parameters WebhookController uses.
  */
 final class WebhookExampleTest extends TestCase
 {
@@ -28,15 +28,15 @@ final class WebhookExampleTest extends TestCase
     }
 
     /**
-     * Exemple officiel : https://docs.tassi.pro/fr/webhooks/signatures
-     * Copier le corps tel quel, sur une seule ligne et sans retour à la ligne final,
-     * dans tests/fixtures/webhook-signature-example.json.
+     * Official example: https://docs.tassi.pro/fr/webhooks/signatures
+     * Copy the body as is, on a single line without a trailing newline,
+     * into tests/fixtures/webhook-signature-example.json.
      */
     public function testOfficialDocumentationExample(): void
     {
         $file = __DIR__ . '/../fixtures/webhook-signature-example.json';
         if (!is_file($file)) {
-            $this->markTestSkipped('Copier le corps de l\'exemple de la doc dans tests/fixtures/webhook-signature-example.json');
+            $this->markTestSkipped('Copy the body of the documentation example into tests/fixtures/webhook-signature-example.json');
         }
         $body = (string) file_get_contents($file);
         $header = 't=1794407525,v1=689412a880a8aaacdc601e0ee77bdb8cbc3500c6491489d6c085dc9a86c90b2c';

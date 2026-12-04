@@ -4,26 +4,33 @@ declare(strict_types=1);
 
 namespace Tassi\WooCommerce\Order;
 
-use Tassi\WooCommerce\Api\ClientInterface;
+use Tassi\PackageStatus;
+use Tassi\TassiClient;
+use Tassi\WooCommerce\Plugin;
 
 /**
- * Suivi d'une expédition : statut (GET /packages/{id}), événements (GET /shipments/search),
- * étiquette (GET /packages/{id}/shipping_labels).
+ * Tracking of a shipment: status (GET /packages/{id}), events (GET /shipments/search),
+ * label (GET /packages/{id}/shipping_labels).
  *
- * Le statut vient des transporteurs : on le lit, on ne l'écrit jamais.
+ * The status comes from the carriers: it is read, never written.
  */
 final class Tracking
 {
     public const CACHE_TTL = 5 * MINUTE_IN_SECONDS;
 
+    public static function cacheKey(int $shipmentId): string
+    {
+        return Plugin::instance()->settings()->cacheKey('tracking_' . $shipmentId);
+    }
+
     /**
-     * Statut, délai et événements, avec un cache court pour ne pas ralentir l'administration.
+     * Status, delivery estimate and events, with a short cache so the admin stays fast.
      *
      * @return array{status:string,status_label:string,estimated_delivery:?string,customs_total:?string,events:list<array{time:string,description:string,location:string}>}
      */
-    public static function fetch(ClientInterface $client, int $shipmentId, string $trackingNumber, bool $refresh = false): array
+    public static function fetch(TassiClient $client, int $shipmentId, string $trackingNumber, bool $refresh = false): array
     {
-        $cacheKey = 'tassi_tracking_' . $shipmentId;
+        $cacheKey = self::cacheKey($shipmentId);
         if (!$refresh) {
             $cached = get_transient($cacheKey);
             if (is_array($cached)) {
@@ -31,9 +38,9 @@ final class Tracking
             }
         }
 
-        $package = $client->getPackage($shipmentId)['package'] ?? [];
+        $package = $client->shipments->get($shipmentId)['package'] ?? [];
         $package = is_array($package) ? $package : [];
-        $search = $trackingNumber !== '' ? $client->searchShipments($trackingNumber) : [];
+        $search = $trackingNumber !== '' ? $client->shipments->search($trackingNumber) : [];
 
         $status = is_string($package['status'] ?? null) ? $package['status'] : '';
         $customs = $package['customs_estimate']['total'] ?? null;
@@ -51,9 +58,9 @@ final class Tracking
     }
 
     /**
-     * Événements de suivi de l'expédition $shipmentId, du plus récent au plus ancien.
+     * Tracking events of shipment $shipmentId, most recent first.
      *
-     * @param array<string,mixed> $searchResponse
+     * @param array<mixed> $searchResponse
      * @return list<array{time:string,description:string,location:string}>
      */
     public static function parseEvents(array $searchResponse, int $shipmentId): array
@@ -82,46 +89,43 @@ final class Tracking
     }
 
     /**
-     * Lien de téléchargement de l'étiquette la plus récente prête à imprimer, ou null.
-     * L'API renvoie les étiquettes de la plus récente à la plus ancienne.
-     * Le lien expire (environ 2 h) : il est relu à chaque clic, jamais enregistré.
+     * Download link of a label returned by tassi-php (Labels::latest()), or null.
+     * The link expires (about 2 hours): it is read again on every click, never stored.
      *
-     * @param array<string,mixed> $response Réponse de GET /packages/{id}/shipping_labels
+     * @param array<string,mixed>|null $label
      */
-    public static function latestLabelUrl(array $response): ?string
+    public static function labelUrl(?array $label): ?string
     {
-        foreach ((array) ($response['shipping_labels'] ?? []) as $label) {
-            if (!is_array($label)) {
-                continue;
-            }
-            if (isset($label['status']) && !in_array($label['status'], ['generated', 'printed'], true)) {
-                continue; // Étiquette pas encore prête (ou annulée).
-            }
-            $url = $label['download_url'] ?? null;
-            if (is_string($url) && str_starts_with($url, 'https://')) {
-                return $url;
-            }
-        }
+        $url = $label['download_url'] ?? null;
 
-        return null;
+        return is_string($url) && str_starts_with($url, 'https://') ? $url : null;
     }
 
     public static function statusLabel(string $status): string
     {
-        $labels = [
-            'created' => __('Créée', 'tassi-woocommerce'),
-            'pending_carrier_confirmation' => __('En attente d\'un transporteur', 'tassi-woocommerce'),
-            'route_rejected' => __('Refusée par les transporteurs', 'tassi-woocommerce'),
-            'confirmed' => __('Confirmée par le transporteur', 'tassi-woocommerce'),
-            'picked_up' => __('Colis récupéré', 'tassi-woocommerce'),
-            'in_transit' => __('En transit', 'tassi-woocommerce'),
-            'out_for_delivery' => __('En cours de livraison', 'tassi-woocommerce'),
-            'delivered' => __('Livré', 'tassi-woocommerce'),
-            'cancelled' => __('Annulée', 'tassi-woocommerce'),
-            'returned' => __('Retourné', 'tassi-woocommerce'),
-        ];
+        // Unknown status (the API may add some): shown as is, readably.
+        return self::statusLabels()[$status] ?? ucfirst(str_replace('_', ' ', $status));
+    }
 
-        // Statut inconnu (l'API peut en ajouter) : affiché tel quel, lisiblement.
-        return $labels[$status] ?? ucfirst(str_replace('_', ' ', $status));
+    /** @return array<string,string> Label of every status in Tassi\PackageStatus. */
+    public static function statusLabels(): array
+    {
+        return [
+            PackageStatus::CREATED => __('Created', 'tassi-woocommerce'),
+            PackageStatus::PENDING_CARRIER_CONFIRMATION => __('Waiting for a carrier', 'tassi-woocommerce'),
+            PackageStatus::CONFIRMED => __('Confirmed by the carrier', 'tassi-woocommerce'),
+            PackageStatus::LABEL_PRINTED => __('Label printed', 'tassi-woocommerce'),
+            PackageStatus::AWAITING_PICKUP => __('Awaiting pickup', 'tassi-woocommerce'),
+            PackageStatus::PICKED_UP => __('Picked up', 'tassi-woocommerce'),
+            PackageStatus::IN_TRANSIT => __('In transit', 'tassi-woocommerce'),
+            PackageStatus::OUT_FOR_DELIVERY => __('Out for delivery', 'tassi-woocommerce'),
+            PackageStatus::DELIVERY_ATTEMPTED => __('Delivery attempted', 'tassi-woocommerce'),
+            PackageStatus::DELIVERED => __('Delivered', 'tassi-woocommerce'),
+            PackageStatus::CONFIRM_DELIVERED => __('Delivery confirmed', 'tassi-woocommerce'),
+            PackageStatus::EXCEPTION => __('Delivery problem', 'tassi-woocommerce'),
+            PackageStatus::CANCELLED => __('Cancelled', 'tassi-woocommerce'),
+            PackageStatus::ROUTE_REJECTED => __('Rejected by the carriers', 'tassi-woocommerce'),
+            PackageStatus::RETURNED => __('Returned', 'tassi-woocommerce'),
+        ];
     }
 }

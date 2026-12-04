@@ -4,25 +4,27 @@ declare(strict_types=1);
 
 namespace Tassi\WooCommerce;
 
+use Nyholm\Psr7\Factory\Psr17Factory;
+use Tassi\Exception\TassiException;
+use Tassi\TassiClient;
 use Tassi\WooCommerce\Admin\OrderMetaBox;
 use Tassi\WooCommerce\Admin\SettingsPage;
-use Tassi\WooCommerce\Api\ClientInterface;
-use Tassi\WooCommerce\Api\TassiPhpClient;
+use Tassi\WooCommerce\Http\WpPsr18Client;
 use Tassi\WooCommerce\Order\PackageSync;
 use Tassi\WooCommerce\Order\ShipmentCanceller;
 use Tassi\WooCommerce\Order\ShipmentCreator;
 use Tassi\WooCommerce\Product\ProductData;
 use Tassi\WooCommerce\Product\ProductFields;
 use Tassi\WooCommerce\Shipping\RateQuoter;
-use Tassi\WooCommerce\Webhook\WebhookController;
 use Tassi\WooCommerce\Shipping\TassiShippingMethod;
+use Tassi\WooCommerce\Webhook\WebhookController;
 
 /**
- * Point d'entrée du plugin : branche les hooks et fabrique les services.
+ * Plugin entry point: registers the hooks and builds the services.
  */
 final class Plugin
 {
-    /** Délai maximal pour POST /rates : le paiement ne doit pas attendre. */
+    /** Longest wait for POST /rates: checkout must not hang. */
     private const RATES_TIMEOUT = 5;
 
     private static ?self $instance = null;
@@ -43,31 +45,22 @@ final class Plugin
 
         add_action('init', [$this, 'loadTextDomain']);
 
-        // Étape 2 : réglages
         (new SettingsPage($this->settings()))->register();
 
-        // Étape 4 : méthode de livraison
         add_filter('woocommerce_shipping_methods', static function (array $methods): array {
             $methods[TassiShippingMethod::ID] = TassiShippingMethod::class;
 
             return $methods;
         });
 
-        // Étape 5 : code SH et pays d'origine sur les produits.
-        // WooCommerce 11.3+ a ses propres champs « Customs » : on n'ajoute rien en double.
+        // WooCommerce 11.3+ has its own "Customs" product fields: nothing to add then.
         if (!ProductData::hasNativeCustoms()) {
             (new ProductFields())->register();
         }
 
-        // Étape 6 : création et confirmation de l'expédition à la validation de la commande
         (new ShipmentCreator())->register();
-        // Étape 7 : étiquette et suivi dans la commande
         (new OrderMetaBox())->register();
-
-        // Étape 8 : webhooks (mise à jour du statut des colis)
         (new WebhookController())->register();
-
-        // Étape 9 : tâche de secours (relecture horaire des colis non livrés) et annulation
         (new PackageSync())->register();
         (new ShipmentCanceller())->register();
     }
@@ -82,31 +75,53 @@ final class Plugin
         return $this->settings ??= new Settings();
     }
 
-    /** Nouveau client à chaque appel : les réglages peuvent avoir changé entre-temps. */
-    public function client(?int $timeout = null): ClientInterface
+    /**
+     * A new tassi-php client on every call: settings may have changed in between.
+     * HTTP goes through wp_remote_request() (WpPsr18Client), which applies the timeout.
+     *
+     * @param int|null $maxRetries null = tassi-php default
+     * @throws TassiException when the stored API key is missing or malformed
+     */
+    public function client(?int $timeout = null, ?int $maxRetries = null): TassiClient
     {
         $settings = $this->settings();
+        $factory = new Psr17Factory();
+        $options = [
+            'environment' => $settings->environment(),
+            'http_client' => new WpPsr18Client($factory, $factory, (float) ($timeout ?? $settings->timeout())),
+            'request_factory' => $factory,
+            'stream_factory' => $factory,
+            'user_agent_suffix' => $this->userAgentSuffix(),
+        ];
+        if ($maxRetries !== null) {
+            $options['max_retries'] = $maxRetries;
+        }
 
-        return new TassiPhpClient(
-            (string) $settings->apiKey(),
-            $settings->environment(),
-            (float) ($timeout ?? $settings->timeout()),
-            $this->userAgentSuffix(),
-        );
+        try {
+            return new TassiClient((string) $settings->apiKey(), $options);
+        } catch (\InvalidArgumentException $e) {
+            // Missing or malformed key: reported like any other Tassi error.
+            throw new TassiException($e->getMessage(), 0, $e);
+        }
     }
 
+    /**
+     * Rates for checkout: short timeout and no retry, the fallback rate takes over if Tassi is slow.
+     *
+     * @throws TassiException when the stored API key is missing or malformed
+     */
     public function rateQuoter(): RateQuoter
     {
         $settings = $this->settings();
 
         return new RateQuoter(
-            $this->client(min(self::RATES_TIMEOUT, $settings->timeout())),
+            $this->client(min(self::RATES_TIMEOUT, $settings->timeout()), 0),
             (int) $settings->pickupPointId(),
             $settings->environment() . '|' . substr(hash('sha256', (string) $settings->apiKey()), 0, 12),
         );
     }
 
-    /** Ajouté au User-Agent de tassi-php : « tassi-php/0.1.0 PHP/8.3 tassi-woocommerce/0.1.0 WordPress/… ». */
+    /** Appended to the tassi-php User-Agent: "tassi-php/0.1.3 PHP/8.3 tassi-woocommerce/0.1.0 WordPress/…". */
     public function userAgentSuffix(): string
     {
         $wc = defined('WC_VERSION') ? constant('WC_VERSION') : '?';
@@ -115,11 +130,11 @@ final class Plugin
     }
 
     /**
-     * Avertissement écrit au plus une fois par jour pour un même problème et les mêmes produits :
-     * le paiement recalcule la livraison à chaque champ modifié, le journal ne doit pas se répéter.
+     * Logs a warning at most once a day for the same problem and subjects:
+     * checkout recalculates shipping on every field change, the log must not repeat itself.
      *
-     * @param list<string> $subjects Produits ou destinations concernés.
-     * @param callable(string): string $message Reçoit la liste des sujets, séparés par des virgules.
+     * @param list<string> $subjects Products or destinations concerned.
+     * @param callable(string): string $message Receives the subjects, comma separated.
      */
     public function logOnce(string $problem, array $subjects, callable $message, string $level = 'warning'): void
     {
@@ -132,7 +147,7 @@ final class Plugin
         $this->log($level, $message(implode(', ', $subjects)));
     }
 
-    /** Journal visible dans WooCommerce › État › Journaux (source « tassi »). */
+    /** Log shown in WooCommerce › Status › Logs (source "tassi"). */
     public function log(string $level, string $message): void
     {
         wc_get_logger()->log($level, $message, ['source' => 'tassi']);

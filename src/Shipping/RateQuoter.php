@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 namespace Tassi\WooCommerce\Shipping;
 
-use Tassi\WooCommerce\Api\ClientInterface;
-use Tassi\WooCommerce\Api\Exception\BusinessRuleException;
-use Tassi\WooCommerce\Api\Exception\NotFoundException;
+use Tassi\Currency;
+use Tassi\Exception\UnprocessableEntityException;
+use Tassi\Service\Rates;
+use Tassi\TassiClient;
 use Tassi\WooCommerce\Plugin;
+use Tassi\WooCommerce\Support\ApiErrors;
 
 /**
- * Appelle POST /rates avec un cache court par destination et poids.
+ * Calls POST /rates with a short cache per destination and weight.
  */
 final class RateQuoter
 {
@@ -18,7 +20,7 @@ final class RateQuoter
     public const NO_ROUTE_TTL = 5 * MINUTE_IN_SECONDS;
 
     public function __construct(
-        private ClientInterface $client,
+        private TassiClient $client,
         private int $pickupPointId,
         private string $cacheNamespace,
     ) {
@@ -27,8 +29,8 @@ final class RateQuoter
     /**
      * @param array{country:string,city:string,address?:string,postcode?:string} $destination
      * @return list<array{option_type:string,total_price:string,estimated_days:int|null,international:bool|null}>
-     *         Liste vide si aucun itinéraire ne dessert la destination (422).
-     * @throws \Tassi\WooCommerce\Api\Exception\TassiException pour toute autre erreur
+     *         Empty when no route serves the destination (422).
+     * @throws \Tassi\Exception\TassiException for any other error
      */
     public function quote(array $destination, float $weightKg): array
     {
@@ -38,7 +40,7 @@ final class RateQuoter
             'package' => ['weight' => $weightKg],
         ];
 
-        $cacheKey = 'tassi_rates_' . md5((string) wp_json_encode([$this->cacheNamespace, self::normalizeForCache($payload)]));
+        $cacheKey = 'tassi_rates_' . md5($this->cacheNamespace . '|' . Rates::cacheKey($payload));
         $cached = get_transient($cacheKey);
         if (is_array($cached)) {
             return $cached;
@@ -46,14 +48,14 @@ final class RateQuoter
 
         try {
             $response = self::fetch($this->client, $payload);
-        } catch (BusinessRuleException $e) {
-            // « No route available » ou destination introuvable : Tassi ne dessert pas cette adresse.
+        } catch (UnprocessableEntityException $e) {
+            // "No route available" or destination not found: Tassi does not serve this address.
             set_transient($cacheKey, [], self::NO_ROUTE_TTL);
             $where = trim(($payload['destination']['city'] ?? '') . ', ' . ($payload['destination']['country_code'] ?? ''), ', ');
             Plugin::instance()->logOnce('no-route', [$where], static fn (string $place): string => sprintf(
-                'Tassi ne dessert pas %s (%s) : la livraison Tassi n\'y est pas proposée.',
+                'Tassi does not serve %s (%s): Tassi shipping is not offered there.',
                 $place,
-                $e->describe(),
+                ApiErrors::describe($e),
             ), 'info');
 
             return [];
@@ -66,19 +68,19 @@ final class RateQuoter
     }
 
     /**
-     * POST /rates. Si Tassi ne localise pas l'adresse précise (422, ex. « Destination not found »
-     * pour une rue qu'il ne connaît pas), redemande avec la ville et le pays seulement :
-     * une rue inconnue ne doit pas masquer Tassi pour une ville desservie.
+     * POST /rates. When Tassi cannot locate the precise address (422, e.g. "Destination not found"
+     * for a street it does not know), asks again with the city and country only:
+     * an unknown street must not hide Tassi for a city it serves.
      *
      * @param array<string,mixed> $payload
-     * @return array<string,mixed>
-     * @throws BusinessRuleException si la ville elle-même n'est pas desservie
+     * @return array<mixed>
+     * @throws UnprocessableEntityException when the city itself is not served
      */
-    public static function fetch(ClientInterface $client, array $payload): array
+    public static function fetch(TassiClient $client, array $payload): array
     {
         try {
-            return $client->rates($payload);
-        } catch (BusinessRuleException $e) {
+            return $client->rates->get($payload);
+        } catch (UnprocessableEntityException $e) {
             $destination = is_array($payload['destination'] ?? null) ? $payload['destination'] : [];
             if (!isset($destination['address']) && !isset($destination['postal_code'])) {
                 throw $e;
@@ -86,13 +88,13 @@ final class RateQuoter
             unset($destination['address'], $destination['postal_code']);
             $payload['destination'] = $destination;
 
-            return $client->rates($payload);
+            return $client->rates->get($payload);
         }
     }
 
     /**
-     * Destination envoyée à Tassi : ville et pays toujours, adresse et code postal s'ils sont saisis
-     * (Tassi géolocalise mieux avec l'adresse complète).
+     * Destination sent to Tassi: always city and country, address and postcode when entered
+     * (Tassi locates better with the full address).
      *
      * @param array{country:string,city:string,address?:string,postcode?:string} $destination
      * @return array<string,string>
@@ -115,27 +117,10 @@ final class RateQuoter
     }
 
     /**
-     * « Parakou » et « parakou  » donnent la même clé de cache.
+     * Keeps only what is needed; ignores unknown fields and incomplete lines.
+     * Amounts stay strings (never floats).
      *
-     * @param array<string,mixed> $payload
-     * @return array<string,mixed>
-     */
-    private static function normalizeForCache(array $payload): array
-    {
-        array_walk_recursive($payload, static function (&$value): void {
-            if (is_string($value)) {
-                $value = strtolower((string) preg_replace('/\s+/', ' ', trim($value)));
-            }
-        });
-
-        return $payload;
-    }
-
-    /**
-     * Ne garde que ce dont on a besoin ; ignore les champs inconnus et les lignes incomplètes.
-     * Les montants restent des chaînes (jamais de flottant).
-     *
-     * @param array<string,mixed> $response
+     * @param array<mixed> $response
      * @return list<array{option_type:string,total_price:string,estimated_days:int|null,international:bool|null}>
      */
     public static function parse(array $response): array
@@ -146,7 +131,7 @@ final class RateQuoter
             if (!is_array($rate) || !is_string($rate['option_type'] ?? null) || !is_numeric($rate['total_price'] ?? null)) {
                 continue;
             }
-            if (isset($rate['currency']) && $rate['currency'] !== 'EUR') {
+            if (isset($rate['currency']) && $rate['currency'] !== Currency::EUR) {
                 continue;
             }
             $quotes[] = [

@@ -5,25 +5,25 @@ declare(strict_types=1);
 namespace Tassi\WooCommerce\Product;
 
 /**
- * Données douanières d'un produit.
+ * Customs data of a product.
  *
- * WooCommerce 11.3+ a ses propres champs « Customs » (Commodity code, Country of origin,
- * Customs description) : on les lit en priorité, le marchand ne saisit rien en double.
- * Avant 11.3, le plugin ajoute ses propres champs (voir ProductFields).
- * Dans les deux cas, une variation sans valeur hérite de son produit parent.
+ * WooCommerce 11.3+ has its own "Customs" fields (Commodity code, Country of origin,
+ * Customs description): they are read first, the merchant enters nothing twice.
+ * Before 11.3, the plugin adds its own fields (see ProductFields).
+ * Either way, a variation without a value inherits from its parent product.
  */
 final class ProductData
 {
     public const META_HS_CODE = '_tassi_hs_code';
     public const META_ORIGIN = '_tassi_country_of_origin';
 
-    /** WooCommerce gère-t-il nativement les champs douane ? (ajoutés en 11.3.0) */
+    /** Does WooCommerce handle customs fields natively? (added in 11.3.0) */
     public static function hasNativeCustoms(): bool
     {
         return defined('WC_VERSION') && version_compare((string) constant('WC_VERSION'), '11.3.0', '>=');
     }
 
-    /** Code SH normalisé (chiffres seulement), ou null s'il manque ou est invalide. */
+    /** Normalized HS code (digits only), or null when missing or invalid. */
     public static function hsCode(\WC_Product $product): ?string
     {
         $raw = self::hasNativeCustoms()
@@ -35,7 +35,7 @@ final class ProductData
         return $code === null || $code === '' ? null : $code;
     }
 
-    /** Pays d'origine (ISO alpha-2), ou null. */
+    /** Country of origin (ISO alpha-2), or null. */
     public static function countryOfOrigin(\WC_Product $product): ?string
     {
         $value = self::hasNativeCustoms()
@@ -45,7 +45,7 @@ final class ProductData
         return $value === '' ? null : strtoupper($value);
     }
 
-    /** Description douanière (WooCommerce 11.3+ seulement), ou null. */
+    /** Customs description (WooCommerce 11.3+ only), or null. */
     public static function customsDescription(\WC_Product $product): ?string
     {
         if (!self::hasNativeCustoms()) {
@@ -57,9 +57,9 @@ final class ProductData
     }
 
     /**
-     * Garde uniquement les chiffres : « 6109.10.00 » → « 61091000 ».
-     * Un code SH fait 6 chiffres, les nomenclatures nationales vont jusqu'à 10.
-     * Renvoie null si le code est invalide, '' si le champ est vide.
+     * Keeps digits only: "6109.10.00" → "61091000".
+     * An HS code has 6 digits, national nomenclatures go up to 10.
+     * Returns null when the code is invalid, '' when the field is empty.
      */
     public static function normalizeHsCode(string $input): ?string
     {

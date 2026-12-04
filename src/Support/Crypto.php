@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Tassi\WooCommerce\Support;
 
 /**
- * Chiffrement de la clé API au repos (libsodium, inclus dans PHP 8.1).
- * La clé de chiffrement dérive des salts de wp-config.php : si ces salts changent,
- * la clé API enregistrée devient illisible et doit être saisie à nouveau.
+ * Encryption of the API key at rest (libsodium, bundled with PHP 8.1).
+ * The encryption key derives from the wp-config.php salts: if they change,
+ * the stored API key becomes unreadable and must be entered again.
  */
 final class Crypto
 {

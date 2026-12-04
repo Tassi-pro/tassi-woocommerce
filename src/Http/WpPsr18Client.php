@@ -11,9 +11,9 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamFactoryInterface;
 
 /**
- * Client PSR-18 qui passe par wp_remote_request() : tassi-php l'utilise à la place de Guzzle
- * ou de Symfony HttpClient. WordPress gère alors les proxys, les certificats et les filtres de l'hébergeur.
- * Le délai d'attente se règle ici (l'option « timeout » de tassi-php ne s'applique pas à un client fourni).
+ * PSR-18 client going through wp_remote_request(): tassi-php uses it instead of Guzzle
+ * or Symfony HttpClient. WordPress then handles proxies, certificates and host filters.
+ * The timeout is set here (the tassi-php "timeout" option does not apply to a provided client).
  */
 final class WpPsr18Client implements ClientInterface
 {
@@ -40,7 +40,7 @@ final class WpPsr18Client implements ClientInterface
         ]);
 
         if (is_wp_error($result)) {
-            // Panne réseau : tassi-php réessaie, puis lève NetworkException.
+            // Network failure: tassi-php retries, then throws NetworkException.
             throw new WpNetworkException($result->get_error_message(), $request);
         }
 

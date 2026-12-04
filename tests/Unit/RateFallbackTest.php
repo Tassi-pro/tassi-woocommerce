@@ -5,76 +5,58 @@ declare(strict_types=1);
 namespace Tassi\WooCommerce\Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
-use Tassi\WooCommerce\Api\ClientInterface;
-use Tassi\WooCommerce\Api\Exception\BusinessRuleException;
+use Tassi\Exception\UnprocessableEntityException;
+use Tassi\TassiClient;
+use Tassi\WooCommerce\Plugin;
 use Tassi\WooCommerce\Shipping\RateQuoter;
+use Tassi\WooCommerce\Tests\Support\Wp;
 
 final class RateFallbackTest extends TestCase
 {
-    /** Faux client : refuse toute destination avec une adresse, accepte ville + pays. */
-    private static function client(bool $cityServed = true): ClientInterface
-    {
-        return new class ($cityServed) implements ClientInterface {
-            /** @var list<array<string,mixed>> */
-            public array $calls = [];
-
-            public function __construct(private bool $cityServed)
-            {
-            }
-
-            public function rates(array $payload): array
-            {
-                $this->calls[] = $payload;
-                if (isset($payload['destination']['address']) || !$this->cityServed) {
-                    throw new BusinessRuleException(422, ['Destination not found']);
-                }
-
-                return ['rates' => [['option_type' => 'economy', 'total_price' => '11.35', 'currency' => 'EUR']]];
-            }
-
-            public function createShipment(array $payload, string $idempotencyKey, bool $international = false): array { return []; }
-            public function confirmShipment(int $routeId, string $idempotencyKey): array { return []; }
-            public function cancelShipment(int $shipmentId, string $idempotencyKey, ?string $reason = null): array { return []; }
-            public function getPackage(int $packageId): array { return []; }
-            public function searchShipments(string $query): array { return []; }
-            public function createWebhookEndpoint(string $url, array $events, string $description): array { return []; }
-            public function testWebhookEndpoint(int $endpointId): array { return []; }
-            public function getShippingLabels(int $packageId): array { return []; }
-            public function listPickupPoints(): array { return []; }
-            public function createPickupPoint(array $fields): array { return []; }
-            public function listCountries(): array { return []; }
-        };
-    }
-
     private const PAYLOAD = [
         'pickup_point_id' => 112,
         'destination' => ['address' => 'Rue inconnue', 'city' => 'Parakou', 'postal_code' => '02BP', 'country_code' => 'BJ'],
         'package' => ['weight' => 1.2],
     ];
 
+    protected function setUp(): void
+    {
+        Wp::reset();
+    }
+
+    private static function client(): TassiClient
+    {
+        return Plugin::instance()->client(null, 0);
+    }
+
     public function testUnknownStreetFallsBackToCity(): void
     {
-        $client = self::client();
-        $response = RateQuoter::fetch($client, self::PAYLOAD);
+        Wp::respond(422, ['message' => 'Destination not found']);
+        Wp::respond(200, ['rates' => [['option_type' => 'economy', 'total_price' => '11.35', 'currency' => 'EUR']]]);
+
+        $response = RateQuoter::fetch(self::client(), self::PAYLOAD);
 
         $this->assertSame('11.35', $response['rates'][0]['total_price']);
-        $this->assertCount(2, $client->calls);
-        $this->assertSame(['city' => 'Parakou', 'country_code' => 'BJ'], $client->calls[1]['destination']);
+        $this->assertSame(['POST /rates', 'POST /rates'], Wp::calls());
+        $this->assertSame(['city' => 'Parakou', 'country_code' => 'BJ'], Wp::$requests[1]['body']['destination']);
     }
 
     public function testCityNotServedStillHidesTassi(): void
     {
-        $this->expectException(BusinessRuleException::class);
-        RateQuoter::fetch(self::client(false), self::PAYLOAD);
+        Wp::respond(422, ['message' => 'Destination not found']);
+        Wp::respond(422, ['message' => 'No route available']);
+
+        $this->expectException(UnprocessableEntityException::class);
+        RateQuoter::fetch(self::client(), self::PAYLOAD);
     }
 
     public function testNoSecondCallWithoutAddress(): void
     {
-        $client = self::client(false);
+        Wp::respond(422, ['message' => 'No route available']);
         try {
-            RateQuoter::fetch($client, ['destination' => ['city' => 'Agadez', 'country_code' => 'NE']] + self::PAYLOAD);
-        } catch (BusinessRuleException) {
+            RateQuoter::fetch(self::client(), ['destination' => ['city' => 'Agadez', 'country_code' => 'NE']] + self::PAYLOAD);
+        } catch (UnprocessableEntityException) {
         }
-        $this->assertCount(1, $client->calls);
+        $this->assertCount(1, Wp::$requests);
     }
 }

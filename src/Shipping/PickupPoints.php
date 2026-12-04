@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace Tassi\WooCommerce\Shipping;
 
 /**
- * Points de collecte et pays Tassi : lecture des réponses de l'API et validation du formulaire.
- * PHP pur (testable sans WordPress).
+ * Tassi pickup points and countries: reading API responses and validating the creation form.
+ * Plain PHP (testable without WordPress).
  */
 final class PickupPoints
 {
     /**
-     * @param array<string,mixed> $response GET /marketplace_module/pickup_points
+     * @param array<mixed> $response GET /marketplace_module/pickup_points
      * @return list<array{id:int,name:string,address:string,city:string,country_id:int,serviceable:bool,active:bool}>
      */
     public static function parseList(array $response): array
@@ -36,9 +36,9 @@ final class PickupPoints
     }
 
     /**
-     * Pays disponibles chez Tassi, triés par nom.
+     * Countries available at Tassi, sorted by name.
      *
-     * @param array<string,mixed> $response GET /countries
+     * @param array<mixed> $response GET /countries
      * @return list<array{id:int,code:string,name:string}>
      */
     public static function parseCountries(array $response): array
@@ -57,16 +57,22 @@ final class PickupPoints
                 'name' => trim(($country['flag_emoji'] ?? '') . ' ' . ($country['name'] ?? $country['name_fr'] ?? $country['code'])),
             ];
         }
-        usort($countries, static fn (array $a, array $b): int => strcmp((string) preg_replace('/^\X\s/u', '', $a['name']), (string) preg_replace('/^\X\s/u', '', $b['name'])));
+        usort($countries, static fn (array $a, array $b): int => strcmp(self::withoutFlag($a['name']), self::withoutFlag($b['name'])));
 
         return $countries;
     }
 
+    /** "🇧🇯 Benin" → "Benin". */
+    public static function withoutFlag(string $name): string
+    {
+        return (string) preg_replace('/^\X\s/u', '', $name);
+    }
+
     /**
-     * Vérifie le formulaire de création et construit le corps attendu par Tassi.
+     * Checks the creation form and builds the body Tassi expects.
      *
-     * @param array<string,mixed> $input Valeurs saisies (name, address, city, country_id, phone, latitude, longitude, open, close)
-     * @param list<string> $problems Rempli avec les erreurs à afficher.
+     * @param array<string,mixed> $input Entered values (name, address, city, country_id, phone, latitude, longitude, open, close)
+     * @param list<string> $problems Filled with the errors to display.
      * @return array<string,mixed>|null
      */
     public static function buildCreatePayload(array $input, array &$problems): ?array
@@ -74,26 +80,32 @@ final class PickupPoints
         $problems = [];
         $text = static fn (string $key): string => trim((string) ($input[$key] ?? ''));
 
-        foreach (['name' => 'le nom', 'address' => 'l\'adresse', 'city' => 'la ville', 'phone' => 'le téléphone'] as $key => $label) {
+        $required = [
+            'name' => __('Enter the name of the pickup point.', 'tassi-woocommerce'),
+            'address' => __('Enter the address of the pickup point.', 'tassi-woocommerce'),
+            'city' => __('Enter the city of the pickup point.', 'tassi-woocommerce'),
+            'phone' => __('Enter the phone number of the pickup point.', 'tassi-woocommerce'),
+        ];
+        foreach ($required as $key => $message) {
             if ($text($key) === '') {
-                $problems[] = sprintf('Indiquez %s du point de collecte.', $label);
+                $problems[] = $message;
             }
         }
         $countryId = (int) ($input['country_id'] ?? 0);
         if ($countryId <= 0) {
-            $problems[] = 'Choisissez le pays du point de collecte.';
+            $problems[] = __('Choose the country of the pickup point.', 'tassi-woocommerce');
         }
 
         $lat = self::coordinate($text('latitude'));
         $lng = self::coordinate($text('longitude'));
         if ($lat === null || $lat < -90 || $lat > 90) {
-            $problems[] = 'La latitude doit être un nombre entre -90 et 90 (ex. 6.3654).';
+            $problems[] = __('The latitude must be a number between -90 and 90 (e.g. 6.3654).', 'tassi-woocommerce');
         }
         if ($lng === null || $lng < -180 || $lng > 180) {
-            $problems[] = 'La longitude doit être un nombre entre -180 et 180 (ex. 2.4183).';
+            $problems[] = __('The longitude must be a number between -180 and 180 (e.g. 2.4183).', 'tassi-woocommerce');
         }
         if ($lat === 0.0 && $lng === 0.0) {
-            $problems[] = 'Les coordonnées 0, 0 ne désignent pas votre entrepôt.';
+            $problems[] = __('The coordinates 0, 0 do not point to your warehouse.', 'tassi-woocommerce');
         }
 
         $open = preg_match('/^\d{2}:\d{2}$/', $text('open')) ? $text('open') : '08:00';
@@ -115,7 +127,7 @@ final class PickupPoints
         ];
     }
 
-    /** « 6,3654 » ou « 6.3654 » → 6.3654 ; null si ce n'est pas un nombre. */
+    /** "6,3654" or "6.3654" → 6.3654; null when it is not a number. */
     public static function coordinate(string $value): ?float
     {
         $value = str_replace(',', '.', trim($value));

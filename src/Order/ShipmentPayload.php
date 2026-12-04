@@ -4,21 +4,24 @@ declare(strict_types=1);
 
 namespace Tassi\WooCommerce\Order;
 
-use Tassi\WooCommerce\Api\ClientInterface;
-use Tassi\WooCommerce\Api\Exception\ApiException;
-use Tassi\WooCommerce\Api\Exception\InvalidRequestException;
+use Tassi\Currency;
+use Tassi\Exception\ApiException;
+use Tassi\Exception\InvalidRequestException;
+use Tassi\Service\Shipments;
+use Tassi\TassiClient;
 use Tassi\WooCommerce\Product\ProductData;
 use Tassi\WooCommerce\Shipping\PackageWeight;
+use Tassi\WooCommerce\Support\ApiErrors;
 
 /**
- * Construit le corps de POST /shipments à partir d'une commande, et vérifie avant l'envoi
- * ce que l'API exige (au moins un article, adresse du destinataire, code SH à l'international).
+ * Builds the POST /shipments body from an order, and checks before sending what the API
+ * requires (at least one item, the recipient's address, an HS code for international shipments).
  */
 final class ShipmentPayload
 {
     /**
-     * @param list<string> $problems Rempli avec les messages à afficher au marchand.
-     * @return array<string,mixed>|null null si la commande ne peut pas être envoyée.
+     * @param list<string> $problems Filled with the messages to show the merchant.
+     * @return array<string,mixed>|null null when the order cannot be sent.
      */
     public static function fromOrder(\WC_Order $order, int $pickupPointId, string $originCountry, bool $international, array &$problems): ?array
     {
@@ -28,18 +31,18 @@ final class ShipmentPayload
         $city = trim($order->get_shipping_city());
 
         if ($address === '') {
-            $problems[] = __('l\'adresse de livraison (rue) est vide.', 'tassi-woocommerce');
+            $problems[] = __('the shipping address (street) is empty.', 'tassi-woocommerce');
         }
         if ($city === '' || $country === '') {
-            $problems[] = __('la ville ou le pays de livraison manque.', 'tassi-woocommerce');
+            $problems[] = __('the shipping city or country is missing.', 'tassi-woocommerce');
         }
         $phone = trim($order->get_shipping_phone() ?: $order->get_billing_phone());
         if ($phone === '') {
-            // Tassi refuse un destinataire sans téléphone (400 « phone_number can't be blank »).
-            $problems[] = __('le téléphone du destinataire est vide (obligatoire pour Tassi).', 'tassi-woocommerce');
+            // Tassi refuses a recipient without a phone number (400 "phone_number can't be blank").
+            $problems[] = __('the recipient\'s phone number is empty (required by Tassi).', 'tassi-woocommerce');
         }
-        if ($order->get_currency() !== 'EUR') {
-            $problems[] = __('la commande n\'est pas en euros.', 'tassi-woocommerce');
+        if ($order->get_currency() !== Currency::EUR) {
+            $problems[] = __('the order is not in euros.', 'tassi-woocommerce');
         }
 
         $items = [];
@@ -57,8 +60,8 @@ final class ShipmentPayload
 
             $hsCode = ProductData::hsCode($product);
             if ($international && $hsCode === null) {
-                /* translators: %s: nom du produit */
-                $problems[] = sprintf(__('le produit « %s » n\'a pas de code SH (Commodity code), obligatoire à l\'international.', 'tassi-woocommerce'), $product->get_name());
+                /* translators: %s: product name */
+                $problems[] = sprintf(__('the product "%s" has no HS code (Commodity code), required for international shipping.', 'tassi-woocommerce'), $product->get_name());
             }
 
             $line = [
@@ -75,11 +78,11 @@ final class ShipmentPayload
         }
 
         if ($items === []) {
-            $problems[] = __('aucun article à expédier dans la commande.', 'tassi-woocommerce');
+            $problems[] = __('no item to ship in the order.', 'tassi-woocommerce');
         }
         $weight = PackageWeight::kilograms($contents);
         if ($items !== [] && $weight === null) {
-            $problems[] = __('un produit de la commande n\'a pas de poids.', 'tassi-woocommerce');
+            $problems[] = __('a product of the order has no weight.', 'tassi-woocommerce');
         }
 
         if ($problems !== []) {
@@ -104,11 +107,11 @@ final class ShipmentPayload
             'pickup_point_id' => $pickupPointId,
             'customer' => $customer,
             'package' => [
-                /* translators: %s: numéro de commande */
-                'description' => sprintf(__('Commande %s', 'tassi-woocommerce'), $order->get_order_number()),
+                /* translators: %s: order number */
+                'description' => sprintf(__('Order %s', 'tassi-woocommerce'), $order->get_order_number()),
                 'weight' => PackageWeight::roundUp((float) $weight),
                 'declared_value' => round(array_sum(array_map(static fn (array $l): float => $l['unit_value'] * $l['quantity'], $items)), 2),
-                'currency' => 'EUR',
+                'currency' => Currency::EUR,
                 'order_reference' => (string) $order->get_order_number(),
                 'items' => $items,
             ],
@@ -116,43 +119,42 @@ final class ShipmentPayload
     }
 
     /**
-     * POST /shipments, avec un repli si Tassi ne localise pas la rue du destinataire
-     * (400 « Customer invalid » : latitude/longitude manquantes). On renvoie alors la ville
-     * comme adresse, et la rue saisie par le client comme point de repère (landmark) :
-     * le transporteur reçoit toujours le texte exact du client.
+     * POST /shipments, with a fallback when Tassi cannot locate the recipient's street
+     * (400 "Customer invalid": latitude/longitude missing). The city is then sent as the address,
+     * and the street entered by the customer as a landmark: the carrier still gets the exact text.
      *
      * @param array<string,mixed> $payload
      * @return array{response: array<string,mixed>, geocoding_fallback: bool}
      */
-    public static function create(ClientInterface $client, array $payload, string $idempotencyKey, bool $international): array
+    public static function create(TassiClient $client, array $payload, string $idempotencyKey, bool $international): array
     {
         try {
-            return ['response' => $client->createShipment($payload, $idempotencyKey, $international), 'geocoding_fallback' => false];
+            return ['response' => $client->shipments->create($payload, $idempotencyKey, $international), 'geocoding_fallback' => false];
         } catch (InvalidRequestException $e) {
             $fallback = self::withCityAsAddress($payload);
             if ($fallback === null || !self::isGeocodingError($e)) {
                 throw $e;
             }
 
-            // Autres paramètres : nouvelle clé, sinon Tassi rejouerait l'erreur.
-            return ['response' => $client->createShipment($fallback, $idempotencyKey . '-city', $international), 'geocoding_fallback' => true];
+            // Different parameters: a new key, otherwise Tassi would replay the error.
+            return ['response' => $client->shipments->create($fallback, $idempotencyKey . '-city', $international), 'geocoding_fallback' => true];
         }
     }
 
-    /** Tassi n'a pas pu calculer les coordonnées GPS de l'adresse du destinataire. */
+    /** Tassi could not compute the GPS coordinates of the recipient's address. */
     public static function isGeocodingError(ApiException $e): bool
     {
-        $errors = is_array($e->errors) ? $e->errors : [];
+        $errors = $e->getErrors();
         if (isset($errors['latitude']) || isset($errors['longitude'])) {
             return true;
         }
 
-        return (bool) preg_match('/latitude|longitude|address\s*not\s*found/i', $e->describe());
+        return (bool) preg_match('/latitude|longitude|address\s*not\s*found/i', ApiErrors::describe($e));
     }
 
     /**
-     * Copie du corps où l'adresse devient la ville, et l'ancienne adresse un repère.
-     * Null si ce repli n'a pas de sens (pas de ville, ou adresse déjà égale à la ville).
+     * Copy of the body where the address becomes the city, and the former address a landmark.
+     * Null when this fallback makes no sense (no city, or the address already is the city).
      *
      * @param array<string,mixed> $payload
      * @return array<string,mixed>|null
@@ -174,32 +176,20 @@ final class ShipmentPayload
     }
 
     /**
-     * Trouve, dans la réponse de POST /shipments, l'option du même type que celle payée par le client.
+     * Route of the delivery option of the type paid by the customer, in the POST /shipments response.
      *
-     * @param array<string,mixed> $response
-     * @return array{id:int|null,route_id:int}|null
+     * @param array<mixed> $response
      */
-    public static function findOption(array $response, string $optionType): ?array
+    public static function routeId(array $response, string $optionType): ?int
     {
-        foreach ((array) ($response['delivery_options'] ?? []) as $option) {
-            if (!is_array($option) || ($option['option_type'] ?? null) !== $optionType) {
-                continue;
-            }
-            $routeId = $option['route']['id'] ?? null;
-            if (is_numeric($routeId)) {
-                return [
-                    'id' => isset($option['id']) && is_numeric($option['id']) ? (int) $option['id'] : null,
-                    'route_id' => (int) $routeId,
-                ];
-            }
-        }
+        $routeId = Shipments::findOption($response, $optionType)['route']['id'] ?? null;
 
-        return null;
+        return is_numeric($routeId) ? (int) $routeId : null;
     }
 
     /**
-     * Clé d'idempotence stable pour une commande, une opération et une tentative.
-     * Le hash du site évite les collisions entre deux boutiques branchées sur le même compte Tassi.
+     * Stable Idempotency-Key for an order, an operation and an attempt.
+     * The site hash avoids collisions between two shops on the same Tassi account.
      */
     public static function idempotencyKey(string $siteUrl, int $orderId, string $operation, int $attempt): string
     {

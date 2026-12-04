@@ -4,18 +4,19 @@ declare(strict_types=1);
 
 namespace Tassi\WooCommerce\Order;
 
-use Tassi\WooCommerce\Api\Exception\ApiException;
-use Tassi\WooCommerce\Api\Exception\TransportException;
+use Tassi\Exception\TassiException;
 use Tassi\WooCommerce\Plugin;
+use Tassi\WooCommerce\Support\ApiErrors;
 
 /**
- * Annulation : quand le marchand annule une commande, annule l'expédition chez Tassi
- * (POST /shipments/{id}/cancel), possible tant que le colis n'est pas parti en transit.
+ * When the merchant cancels an order, cancels its shipment at Tassi
+ * (POST /shipments/{id}/cancel), possible as long as the package has not left.
  */
 final class ShipmentCanceller
 {
     public const HOOK = 'tassi_wc_cancel_shipment';
     private const MAX_RETRIES = 3;
+    private const RETRIES_META = '_tassi_cancel_retries';
 
     public function register(): void
     {
@@ -28,7 +29,7 @@ final class ShipmentCanceller
     {
         $order = wc_get_order((int) $orderId);
         if (!$order instanceof \WC_Order || (int) $order->get_meta(OrderMeta::SHIPMENT_ID) === 0) {
-            return; // Pas d'expédition chez Tassi : ShipmentCreator ne la créera pas pour une commande annulée.
+            return; // No shipment at Tassi: ShipmentCreator will not create one for a cancelled order.
         }
         if (!in_array($order->get_meta(OrderMeta::STATUS), [OrderMeta::STATUS_CREATED, OrderMeta::STATUS_CONFIRMED, OrderMeta::STATUS_NEEDS_ACTION], true)
             || in_array($order->get_meta(OrderMeta::PACKAGE_STATUS), PackageStatusUpdater::FINAL, true)) {
@@ -52,42 +53,42 @@ final class ShipmentCanceller
         $plugin = Plugin::instance();
 
         try {
-            $plugin->client()->cancelShipment(
+            $plugin->client()->shipments->cancel(
                 $shipmentId,
+                'Order cancelled in WooCommerce',
                 ShipmentPayload::idempotencyKey(home_url(), $order->get_id(), 'cancel', $attempt),
-                __('Commande annulée dans WooCommerce', 'tassi-woocommerce'),
             );
             $order->update_meta_data(OrderMeta::STATUS, OrderMeta::STATUS_CANCELLED);
             $order->save();
-            $order->add_order_note(sprintf(__('Tassi : expédition %d annulée.', 'tassi-woocommerce'), $shipmentId));
-        } catch (TransportException $e) {
-            $this->retryLater($order, $e->getMessage());
-        } catch (ApiException $e) {
-            if ($e->status >= 500) {
-                $this->retryLater($order, $e->describe());
+            /* translators: %d: shipment number */
+            $order->add_order_note(sprintf(__('Tassi: shipment %d cancelled.', 'tassi-woocommerce'), $shipmentId));
+        } catch (TassiException $e) {
+            if (ApiErrors::isTemporary($e)) {
+                $this->retryLater($order, ApiErrors::describe($e));
 
                 return;
             }
             $order->add_order_note(sprintf(
-                /* translators: %s: message de Tassi */
-                __('Tassi : annulation refusée (%s). Si le colis est déjà en route, voyez avec Tassi depuis le dashboard.', 'tassi-woocommerce'),
-                $e->describe(),
+                /* translators: %s: message from Tassi */
+                __('Tassi: cancellation refused (%s). If the package has already left, contact Tassi from the dashboard.', 'tassi-woocommerce'),
+                ApiErrors::describe($e),
             ));
-            $plugin->log('error', sprintf('Annulation de la commande %d : %s', $order->get_id(), $e->describe()));
+            $plugin->log('error', sprintf('Cancelling order %d: %s', $order->get_id(), ApiErrors::describe($e)));
         }
     }
 
     private function retryLater(\WC_Order $order, string $reason): void
     {
-        $key = '_tassi_cancel_retries';
-        $retries = (int) $order->get_meta($key) + 1;
-        $order->update_meta_data($key, (string) $retries);
+        $retries = (int) $order->get_meta(self::RETRIES_META) + 1;
+        $order->update_meta_data(self::RETRIES_META, (string) $retries);
         $order->save();
         if ($retries > self::MAX_RETRIES) {
-            $order->add_order_note(sprintf(__('Tassi : annulation impossible pour le moment (%s). Annulez l\'expédition depuis le dashboard Tassi.', 'tassi-woocommerce'), $reason));
+            /* translators: %s: error */
+            $order->add_order_note(sprintf(__('Tassi: cancellation not possible for now (%s). Cancel the shipment from the Tassi dashboard.', 'tassi-woocommerce'), $reason));
 
             return;
         }
+        // Same Idempotency-Key: a cancellation that went through is replayed, not repeated.
         as_schedule_single_action(time() + 5 * MINUTE_IN_SECONDS * $retries, self::HOOK, ['order_id' => $order->get_id()], 'tassi');
     }
 }

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Tassi\WooCommerce\Order;
 
 /**
- * Clés des métadonnées Tassi enregistrées sur les commandes (compatibles HPOS : toujours via WC_Order).
+ * Keys of the Tassi metadata stored on orders (HPOS compatible: always through WC_Order).
  */
 final class OrderMeta
 {
@@ -13,14 +13,16 @@ final class OrderMeta
     public const TRACKING_NUMBER = '_tassi_tracking_number';
     public const ROUTE_ID = '_tassi_route_id';
     public const OPTION_TYPE = '_tassi_option_type';
+    /** Attempt that created SHIPMENT_ID: a shipment left without a route by an earlier attempt is an orphan. */
+    public const SHIPMENT_ATTEMPT = '_tassi_shipment_attempt';
     /** pending | created | confirmed | needs_action | error | cancelled */
     public const STATUS = '_tassi_status';
-    /** Numéro de tentative : change la clé d'idempotence après une erreur corrigée par le marchand. */
+    /** Attempt number: changes the Idempotency-Key once the merchant has fixed an error. */
     public const ATTEMPT = '_tassi_attempt';
-    /** Nombre de nouveaux essais automatiques après une panne réseau ou une erreur 5xx. */
+    /** Automatic retries after a network failure, a 5xx, a 429 or an idempotency conflict. */
     public const RETRIES = '_tassi_retries';
 
-    /** Statut du colis côté transporteurs (reçu par webhook), et date de cet état. */
+    /** Package status on the carrier side (received by webhook), and the date of that state. */
     public const PACKAGE_STATUS = '_tassi_package_status';
     public const PACKAGE_UPDATED_AT = '_tassi_package_updated_at';
 

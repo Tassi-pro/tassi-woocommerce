@@ -4,21 +4,29 @@ declare(strict_types=1);
 
 namespace Tassi\WooCommerce\Order;
 
+use Tassi\PackageStatus;
+
 /**
- * Applique un statut de colis à une commande. Utilisé par les webhooks et par la tâche de secours.
- * Le statut vient des transporteurs : la boutique le lit, ne l'écrit jamais chez Tassi.
+ * Applies a package status to an order. Used by webhooks and by the hourly sync.
+ * The status comes from the carriers: the shop reads it, never writes it at Tassi.
  */
 final class PackageStatusUpdater
 {
-    /** Livraison réussie : la commande « En cours » passe à « Terminée ». */
-    public const DELIVERED = ['delivered', 'confirm_delivered'];
-    /** Fins anormales : le marchand doit agir. */
-    public const PROBLEMS = ['route_rejected', 'cancelled', 'returned', 'exception', 'delivery_attempted'];
-    /** Plus rien ne bougera : la tâche de secours arrête de relire ces colis. */
-    public const FINAL = ['delivered', 'confirm_delivered', 'route_rejected', 'cancelled', 'returned'];
+    /** Successful delivery: a "Processing" order becomes "Completed". */
+    public const DELIVERED = [PackageStatus::DELIVERED, PackageStatus::CONFIRM_DELIVERED];
+    /** Abnormal outcomes: the merchant may need to act. */
+    public const PROBLEMS = [
+        PackageStatus::ROUTE_REJECTED,
+        PackageStatus::CANCELLED,
+        PackageStatus::RETURNED,
+        PackageStatus::EXCEPTION,
+        PackageStatus::DELIVERY_ATTEMPTED,
+    ];
+    /** Nothing will change any more: the sync stops reading these packages. */
+    public const FINAL = PackageStatus::FINAL;
 
     /**
-     * @return bool true si la commande a été modifiée.
+     * @return bool true when the order was changed.
      */
     public static function apply(\WC_Order $order, string $status, string $updatedAt, string $location = ''): bool
     {
@@ -29,35 +37,35 @@ final class PackageStatusUpdater
         $knownUpdatedAt = (string) $order->get_meta(OrderMeta::PACKAGE_UPDATED_AT);
 
         if (!self::isNewer($updatedAt, $knownUpdatedAt) || ($status === $knownStatus && $updatedAt === $knownUpdatedAt)) {
-            return false; // Information plus ancienne ou déjà connue (l'ordre des webhooks n'est pas garanti).
+            return false; // Older or already known (webhooks may arrive out of order).
         }
 
         $order->update_meta_data(OrderMeta::PACKAGE_STATUS, $status);
         if ($updatedAt !== '') {
             $order->update_meta_data(OrderMeta::PACKAGE_UPDATED_AT, $updatedAt);
         }
-        delete_transient('tassi_tracking_' . (int) $order->get_meta(OrderMeta::SHIPMENT_ID));
+        delete_transient(Tracking::cacheKey((int) $order->get_meta(OrderMeta::SHIPMENT_ID)));
 
         if ($status === $knownStatus) {
-            $order->save(); // Même statut, date plus récente : rien à signaler au marchand.
+            $order->save(); // Same status, newer date: nothing to tell the merchant.
 
             return true;
         }
 
         $note = sprintf(
-            /* translators: 1: statut, 2: lieu */
-            __('Tassi : colis « %1$s »%2$s.', 'tassi-woocommerce'),
+            /* translators: 1: package status, 2: location */
+            __('Tassi: package "%1$s"%2$s.', 'tassi-woocommerce'),
             Tracking::statusLabel($status),
             $location !== '' ? ' (' . $location . ')' : '',
         );
 
         if (in_array($status, self::DELIVERED, true) && $order->has_status('processing')) {
-            $order->update_status('completed', $note . ' ' . __('Commande terminée.', 'tassi-woocommerce'));
+            $order->update_status('completed', $note . ' ' . __('Order completed.', 'tassi-woocommerce'));
 
             return true;
         }
         if (in_array($status, self::PROBLEMS, true)) {
-            $note .= ' ' . __('Une action du marchand peut être nécessaire.', 'tassi-woocommerce');
+            $note .= ' ' . __('The merchant may need to act.', 'tassi-woocommerce');
         }
         $order->save();
         $order->add_order_note($note);
@@ -65,7 +73,7 @@ final class PackageStatusUpdater
         return true;
     }
 
-    /** Une date vide côté reçu est acceptée ; une date plus ancienne que la connue est refusée. Dates ISO 8601. */
+    /** An empty received date is accepted; a date older than the known one is refused. ISO 8601 dates. */
     public static function isNewer(string $received, string $known): bool
     {
         if ($received === '' || $known === '') {

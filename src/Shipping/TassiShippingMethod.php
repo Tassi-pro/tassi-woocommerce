@@ -4,18 +4,20 @@ declare(strict_types=1);
 
 namespace Tassi\WooCommerce\Shipping;
 
-use Tassi\WooCommerce\Api\Exception\TassiException;
+use Tassi\Currency;
+use Tassi\Exception\TassiException;
+use Tassi\OptionType;
 use Tassi\WooCommerce\Plugin;
 use Tassi\WooCommerce\Product\ProductData;
+use Tassi\WooCommerce\Support\ApiErrors;
 
 /**
- * Méthode de livraison « Tassi », à ajouter dans une zone d'expédition.
- * Chaque option renvoyée par POST /rates devient un tarif au paiement.
+ * "Tassi" shipping method, to add to a shipping zone.
+ * Every option returned by POST /rates becomes a rate at checkout.
  */
 class TassiShippingMethod extends \WC_Shipping_Method
 {
     public const ID = 'tassi';
-    public const OPTION_TYPES = ['express', 'standard', 'economy'];
 
     /** @param int $instance_id */
     public function __construct($instance_id = 0)
@@ -23,40 +25,40 @@ class TassiShippingMethod extends \WC_Shipping_Method
         $this->id = self::ID;
         $this->instance_id = absint($instance_id);
         $this->method_title = __('Tassi', 'tassi-woocommerce');
-        $this->method_description = __('Tarifs calculés en direct par Tassi (express, standard, économique).', 'tassi-woocommerce');
+        $this->method_description = __('Rates calculated live by Tassi (express, standard, economy).', 'tassi-woocommerce');
         $this->supports = ['shipping-zones', 'instance-settings', 'instance-settings-modal'];
 
         $this->instance_form_fields = [
             'title' => [
-                'title' => __('Nom affiché', 'tassi-woocommerce'),
+                'title' => __('Title shown', 'tassi-woocommerce'),
                 'type' => 'text',
-                'default' => __('Livraison Tassi', 'tassi-woocommerce'),
+                'default' => __('Tassi delivery', 'tassi-woocommerce'),
             ],
             'options' => [
-                'title' => __('Options proposées', 'tassi-woocommerce'),
+                'title' => __('Options offered', 'tassi-woocommerce'),
                 'type' => 'multiselect',
                 'class' => 'wc-enhanced-select',
-                'default' => self::OPTION_TYPES,
+                'default' => OptionType::ALL,
                 'options' => self::optionLabels(),
             ],
             'fallback_cost' => [
-                'title' => __('Frais de secours (€)', 'tassi-woocommerce'),
+                'title' => __('Fallback cost (€)', 'tassi-woocommerce'),
                 'type' => 'price',
                 'default' => '',
-                'placeholder' => __('Vide = pas de tarif de secours', 'tassi-woocommerce'),
-                'description' => __('Proposés si Tassi ne répond pas à temps. Laissez vide pour masquer Tassi dans ce cas.', 'tassi-woocommerce'),
+                'placeholder' => __('Empty = no fallback rate', 'tassi-woocommerce'),
+                'description' => __('Offered when Tassi does not answer in time. Leave empty to hide Tassi in that case.', 'tassi-woocommerce'),
                 'desc_tip' => true,
             ],
             'fallback_option' => [
-                'title' => __('Option du tarif de secours', 'tassi-woocommerce'),
+                'title' => __('Fallback rate option', 'tassi-woocommerce'),
                 'type' => 'select',
-                'default' => 'standard',
+                'default' => OptionType::STANDARD,
                 'options' => self::optionLabels(),
             ],
         ];
 
         $this->init_settings();
-        $this->title = (string) $this->get_option('title', __('Livraison Tassi', 'tassi-woocommerce'));
+        $this->title = (string) $this->get_option('title', __('Tassi delivery', 'tassi-woocommerce'));
 
         add_action('woocommerce_update_options_shipping_' . $this->id, [$this, 'process_admin_options']);
     }
@@ -65,9 +67,9 @@ class TassiShippingMethod extends \WC_Shipping_Method
     public static function optionLabels(): array
     {
         return [
-            'express' => __('Express', 'tassi-woocommerce'),
-            'standard' => __('Standard', 'tassi-woocommerce'),
-            'economy' => __('Économique', 'tassi-woocommerce'),
+            OptionType::EXPRESS => __('Express', 'tassi-woocommerce'),
+            OptionType::STANDARD => __('Standard', 'tassi-woocommerce'),
+            OptionType::ECONOMY => __('Economy', 'tassi-woocommerce'),
         ];
     }
 
@@ -77,21 +79,21 @@ class TassiShippingMethod extends \WC_Shipping_Method
         $plugin = Plugin::instance();
         $settings = $plugin->settings();
 
-        if (get_woocommerce_currency() !== 'EUR' || !$settings->isConfigured()) {
-            return; // Tassi ne facture qu'en euros.
+        if (get_woocommerce_currency() !== Currency::EUR || !$settings->isConfigured()) {
+            return; // Tassi only charges in euros.
         }
 
         $country = strtoupper((string) ($package['destination']['country'] ?? ''));
         $city = trim((string) ($package['destination']['city'] ?? ''));
         if ($country === '' || $city === '') {
-            return; // Adresse pas encore saisie : WooCommerce recalculera.
+            return; // Address not entered yet: WooCommerce will recalculate.
         }
 
         $contents = (array) ($package['contents'] ?? []);
         $weight = PackageWeight::kilograms($contents);
         if ($weight === null) {
             $plugin->logOnce('no-weight', self::productNames($contents, static fn (\WC_Product $p): bool => (float) $p->get_weight() <= 0), static fn (string $names): string => sprintf(
-                'Tassi masqué au paiement : pas de poids pour %s. Renseignez le poids (onglet Expédition du produit).',
+                'Tassi hidden at checkout: no weight for %s. Set the weight (Shipping tab of the product).',
                 $names,
             ));
 
@@ -102,7 +104,7 @@ class TassiShippingMethod extends \WC_Shipping_Method
             $missing = self::productNames($contents, static fn (\WC_Product $p): bool => ProductData::hsCode($p) === null);
             if ($missing !== []) {
                 $plugin->logOnce('no-hs-' . $country, $missing, static fn (string $names): string => sprintf(
-                    'Livraison internationale vers %s masquée : pas de code SH pour %s. Renseignez « Commodity code » (onglet Expédition › Customs du produit).',
+                    'International shipping to %s hidden: no HS code for %s. Set the "Commodity code" (Shipping › Customs tab of the product).',
                     $country,
                     $names,
                 ));
@@ -111,7 +113,7 @@ class TassiShippingMethod extends \WC_Shipping_Method
             }
         }
 
-        $enabled = array_intersect(self::OPTION_TYPES, (array) $this->get_option('options', self::OPTION_TYPES));
+        $enabled = array_intersect(OptionType::ALL, (array) $this->get_option('options', OptionType::ALL));
 
         try {
             $quotes = $plugin->rateQuoter()->quote([
@@ -121,7 +123,7 @@ class TassiShippingMethod extends \WC_Shipping_Method
                 'postcode' => (string) ($package['destination']['postcode'] ?? ''),
             ], PackageWeight::roundUp($weight));
         } catch (TassiException $e) {
-            $plugin->log('error', 'POST /rates : ' . $e->getMessage());
+            $plugin->log('error', 'POST /rates: ' . ApiErrors::describe($e));
             $this->addFallbackRate($package);
 
             return;
@@ -134,8 +136,8 @@ class TassiShippingMethod extends \WC_Shipping_Method
             }
             $label = $this->title . ' – ' . ($labels[$quote['option_type']] ?? $quote['option_type']);
             if ($quote['estimated_days'] !== null) {
-                /* translators: %d: nombre de jours ouvrés */
-                $label .= ' ' . sprintf(_n('(%d jour ouvré)', '(%d jours ouvrés)', $quote['estimated_days'], 'tassi-woocommerce'), $quote['estimated_days']);
+                /* translators: %d: number of business days */
+                $label .= ' ' . sprintf(_n('(%d business day)', '(%d business days)', $quote['estimated_days'], 'tassi-woocommerce'), $quote['estimated_days']);
             }
             $this->add_rate([
                 'id' => $this->get_rate_id($quote['option_type']),
@@ -145,7 +147,7 @@ class TassiShippingMethod extends \WC_Shipping_Method
                 'meta_data' => [
                     '_tassi_option_type' => $quote['option_type'],
                     '_tassi_quoted_price' => $quote['total_price'],
-                    // Réutilisé à la création de l'expédition (étape 6).
+                    // Reused when the shipment is created.
                     '_tassi_international' => $quote['international'] === null ? '' : ($quote['international'] ? 'yes' : 'no'),
                 ],
             ]);
@@ -159,7 +161,7 @@ class TassiShippingMethod extends \WC_Shipping_Method
         if ($cost === '' || !is_numeric(wc_format_decimal($cost))) {
             return;
         }
-        $option = (string) $this->get_option('fallback_option', 'standard');
+        $option = (string) $this->get_option('fallback_option', OptionType::STANDARD);
         $this->add_rate([
             'id' => $this->get_rate_id($option),
             'label' => $this->title,
@@ -167,13 +169,13 @@ class TassiShippingMethod extends \WC_Shipping_Method
             'package' => $package,
             'meta_data' => [
                 '_tassi_option_type' => $option,
-                '_tassi_fallback' => 'yes', // L'étape 6 saura que le prix n'a pas été confirmé par Tassi.
+                '_tassi_fallback' => 'yes', // ShipmentCreator then knows Tassi did not confirm the price.
             ],
         ]);
     }
 
     /**
-     * Noms des produits à expédier qui vérifient $condition (ex. : sans poids, sans code SH).
+     * Names of the products to ship that match $condition (e.g. no weight, no HS code).
      *
      * @param array<int|string,array<string,mixed>> $contents
      * @param callable(\WC_Product): bool $condition
@@ -185,7 +187,7 @@ class TassiShippingMethod extends \WC_Shipping_Method
         foreach ($contents as $item) {
             $product = $item['data'] ?? null;
             if ($product instanceof \WC_Product && $product->needs_shipping() && $condition($product)) {
-                $names[$product->get_id()] = sprintf('« %s » (n° %d)', $product->get_name(), $product->get_id());
+                $names[$product->get_id()] = sprintf('"%s" (#%d)', $product->get_name(), $product->get_id());
             }
         }
 

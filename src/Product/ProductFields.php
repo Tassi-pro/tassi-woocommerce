@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Tassi\WooCommerce\Product;
 
 /**
- * Champs « Code SH » et « Pays d'origine » dans l'onglet Expédition des produits et des variations.
- * Uniquement pour WooCommerce < 11.3 : à partir de 11.3, on utilise les champs « Customs » natifs.
+ * "HS code" and "Country of origin" fields in the Shipping tab of products and variations.
+ * Only for WooCommerce < 11.3: from 11.3 on, the native "Customs" fields are used.
  */
 final class ProductFields
 {
@@ -23,24 +23,24 @@ final class ProductFields
         echo '<div class="options_group">';
         woocommerce_wp_text_input([
             'id' => ProductData::META_HS_CODE,
-            'label' => __('Code SH', 'tassi-woocommerce'),
-            'placeholder' => 'ex. 6109.10',
+            'label' => __('HS code', 'tassi-woocommerce'),
+            'placeholder' => __('e.g. 6109.10', 'tassi-woocommerce'),
             'desc_tip' => true,
-            'description' => __('Code du Système harmonisé (6 à 10 chiffres). Obligatoire pour les livraisons Tassi à l\'international.', 'tassi-woocommerce'),
+            'description' => __('Harmonized System code (6 to 10 digits). Required for international Tassi deliveries.', 'tassi-woocommerce'),
         ]);
         woocommerce_wp_select([
             'id' => ProductData::META_ORIGIN,
-            'label' => __('Pays d\'origine', 'tassi-woocommerce'),
-            'options' => $this->countryOptions(__('— Pays du point de collecte —', 'tassi-woocommerce')),
+            'label' => __('Country of origin', 'tassi-woocommerce'),
+            'options' => $this->countryOptions(__('— Pickup point country —', 'tassi-woocommerce')),
             'desc_tip' => true,
-            'description' => __('Pays de fabrication, déclaré en douane.', 'tassi-woocommerce'),
+            'description' => __('Country of manufacture, declared to customs.', 'tassi-woocommerce'),
         ]);
         echo '</div>';
     }
 
     public function saveProduct(\WC_Product $product): void
     {
-        // Le nonce du formulaire produit est déjà vérifié par WooCommerce.
+        // The product form nonce is already checked by WooCommerce.
         // phpcs:disable WordPress.Security.NonceVerification.Missing
         $this->apply(
             $product,
@@ -65,16 +65,16 @@ final class ProductFields
             'id' => ProductData::META_HS_CODE . "_{$loop}",
             'name' => ProductData::META_HS_CODE . "[{$loop}]",
             'value' => (string) $product->get_meta(ProductData::META_HS_CODE),
-            'label' => __('Code SH', 'tassi-woocommerce'),
-            'placeholder' => __('Hérité du produit parent', 'tassi-woocommerce'),
+            'label' => __('HS code', 'tassi-woocommerce'),
+            'placeholder' => __('Inherited from the parent product', 'tassi-woocommerce'),
             'wrapper_class' => 'form-row form-row-first',
         ]);
         woocommerce_wp_select([
             'id' => ProductData::META_ORIGIN . "_{$loop}",
             'name' => ProductData::META_ORIGIN . "[{$loop}]",
             'value' => (string) $product->get_meta(ProductData::META_ORIGIN),
-            'label' => __('Pays d\'origine', 'tassi-woocommerce'),
-            'options' => $this->countryOptions(__('— Hérité du produit parent —', 'tassi-woocommerce')),
+            'label' => __('Country of origin', 'tassi-woocommerce'),
+            'options' => $this->countryOptions(__('— Inherited from the parent product —', 'tassi-woocommerce')),
             'wrapper_class' => 'form-row form-row-last',
         ]);
     }
@@ -85,7 +85,7 @@ final class ProductFields
         if (!$product) {
             return;
         }
-        // Nonce vérifié par l'appel AJAX de sauvegarde des variations de WooCommerce.
+        // Nonce checked by the WooCommerce AJAX call that saves variations.
         // phpcs:disable WordPress.Security.NonceVerification.Missing
         $hs = isset($_POST[ProductData::META_HS_CODE][$loop]) ? sanitize_text_field(wp_unslash($_POST[ProductData::META_HS_CODE][$loop])) : '';
         $origin = isset($_POST[ProductData::META_ORIGIN][$loop]) ? sanitize_text_field(wp_unslash($_POST[ProductData::META_ORIGIN][$loop])) : '';
@@ -99,8 +99,8 @@ final class ProductFields
         $hs = ProductData::normalizeHsCode($hsInput);
         if ($hs === null) {
             \WC_Admin_Meta_Boxes::add_error(sprintf(
-                /* translators: 1: code saisi, 2: nom du produit */
-                __('Code SH « %1$s » ignoré pour « %2$s » : il doit contenir 6 à 10 chiffres.', 'tassi-woocommerce'),
+                /* translators: 1: code entered, 2: product name */
+                __('HS code "%1$s" ignored for "%2$s": it must have 6 to 10 digits.', 'tassi-woocommerce'),
                 $hsInput,
                 $product->get_name(),
             ));

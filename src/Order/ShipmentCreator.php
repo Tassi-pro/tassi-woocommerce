@@ -4,20 +4,25 @@ declare(strict_types=1);
 
 namespace Tassi\WooCommerce\Order;
 
-use Tassi\WooCommerce\Api\Exception\ApiException;
-use Tassi\WooCommerce\Api\Exception\AuthenticationException;
-use Tassi\WooCommerce\Api\Exception\BusinessRuleException;
-use Tassi\WooCommerce\Api\Exception\TransportException;
+use Tassi\Exception\ApiException;
+use Tassi\Exception\AuthenticationException;
+use Tassi\Exception\InvalidParametersException;
+use Tassi\Exception\NotFoundException;
+use Tassi\Exception\TassiException;
+use Tassi\Exception\UnprocessableEntityException;
+use Tassi\PackageStatus;
+use Tassi\TassiClient;
 use Tassi\WooCommerce\Plugin;
 use Tassi\WooCommerce\Shipping\TassiShippingMethod;
+use Tassi\WooCommerce\Support\ApiErrors;
 
 /**
- * Étape 6 : quand une commande livrée par Tassi passe « En cours » (payée),
- * crée l'expédition chez Tassi puis confirme l'option choisie par le client.
+ * When an order shipped by Tassi becomes "Processing" (paid), creates the shipment
+ * at Tassi, then confirms the option the customer chose.
  *
- * Le travail se fait en arrière-plan (Action Scheduler) pour ne jamais ralentir le paiement.
- * Chaque appel porte une Idempotency-Key dérivée de la commande : un nouvel essai
- * ne crée jamais une deuxième expédition et ne bloque jamais l'argent deux fois.
+ * The work runs in the background (Action Scheduler) so checkout is never slowed down.
+ * Every call carries an Idempotency-Key derived from the order: a retry never creates
+ * a second shipment and never holds the money twice.
  */
 final class ShipmentCreator
 {
@@ -38,7 +43,7 @@ final class ShipmentCreator
     }
 
     /**
-     * Les métadonnées techniques du tarif (_tassi_option_type…) ne s'affichent pas dans la commande.
+     * The technical rate metadata (_tassi_option_type…) is not shown in the order.
      *
      * @param array<int,string> $keys
      * @return array<int,string>
@@ -57,7 +62,7 @@ final class ShipmentCreator
         }
         $status = (string) $order->get_meta(OrderMeta::STATUS);
         if (in_array($status, [OrderMeta::STATUS_CONFIRMED, OrderMeta::STATUS_NEEDS_ACTION, OrderMeta::STATUS_ERROR], true)) {
-            return; // Déjà traitée, ou en attente d'une action du marchand.
+            return; // Already handled, or waiting for the merchant.
         }
         $this->enqueue($order);
     }
@@ -71,13 +76,13 @@ final class ShipmentCreator
         if ($order instanceof \WC_Order && self::tassiShippingItem($order) !== null
             && !in_array($order->get_meta(OrderMeta::STATUS), [OrderMeta::STATUS_CONFIRMED, OrderMeta::STATUS_CANCELLED], true)
             && !$order->has_status(['cancelled', 'refunded', 'failed'])) {
-            $actions[self::ORDER_ACTION] = __('Tassi : créer ou relancer l\'expédition', 'tassi-woocommerce');
+            $actions[self::ORDER_ACTION] = __('Tassi: create or retry the shipment', 'tassi-woocommerce');
         }
 
         return $actions;
     }
 
-    /** Le marchand relance après avoir corrigé la commande : nouvelle tentative, donc nouvelle clé. */
+    /** The merchant retries after fixing the order: a new attempt, so a new Idempotency-Key. */
     public function onManualAction(\WC_Order $order): void
     {
         if (in_array($order->get_meta(OrderMeta::STATUS), [OrderMeta::STATUS_ERROR, OrderMeta::STATUS_NEEDS_ACTION], true)) {
@@ -104,10 +109,10 @@ final class ShipmentCreator
             return;
         }
         if ($order->has_status(['cancelled', 'refunded', 'failed'])) {
-            return; // Commande annulée entre-temps : ne rien créer chez Tassi.
+            return; // Cancelled in the meantime: create nothing at Tassi.
         }
         if (!$settings->isConfigured()) {
-            $this->fail($order, OrderMeta::STATUS_ERROR, __('le plugin n\'est pas configuré (clé API ou point de collecte manquant).', 'tassi-woocommerce'));
+            $this->fail($order, __('the plugin is not configured (API key or pickup point missing).', 'tassi-woocommerce'));
 
             return;
         }
@@ -117,18 +122,24 @@ final class ShipmentCreator
             || strtoupper($order->get_shipping_country()) !== $settings->originCountry();
         $attempt = max(1, (int) $order->get_meta(OrderMeta::ATTEMPT));
         $site = home_url();
-        $client = $plugin->client();
 
         try {
-            // 1. Création (rien n'est facturé à ce stade).
+            $client = $plugin->client();
             $shipmentId = (int) $order->get_meta(OrderMeta::SHIPMENT_ID);
             $routeId = (int) $order->get_meta(OrderMeta::ROUTE_ID);
 
+            // A shipment left without a route by an earlier attempt is cancelled before creating its replacement.
+            if ($shipmentId > 0 && $routeId === 0 && (int) $order->get_meta(OrderMeta::SHIPMENT_ATTEMPT) !== $attempt) {
+                $this->cancelUnconfirmed($client, $order, $shipmentId);
+                $shipmentId = 0;
+            }
+
+            // 1. Creation (nothing is charged yet).
             if ($shipmentId === 0 || $routeId === 0) {
                 $problems = [];
                 $payload = ShipmentPayload::fromOrder($order, (int) $settings->pickupPointId(), $settings->originCountry(), $international, $problems);
                 if ($payload === null) {
-                    $this->fail($order, OrderMeta::STATUS_ERROR, implode(' ', $problems));
+                    $this->fail($order, implode(' ', $problems));
 
                     return;
                 }
@@ -137,71 +148,127 @@ final class ShipmentCreator
                 $created = $result['response'];
                 if ($result['geocoding_fallback']) {
                     $order->add_order_note(sprintf(
-                        /* translators: 1: adresse saisie, 2: ville */
-                        __('Tassi n\'a pas localisé l\'adresse « %1$s » : expédition créée avec la ville (%2$s), l\'adresse saisie est transmise au transporteur comme point de repère.', 'tassi-woocommerce'),
+                        /* translators: 1: address entered by the customer, 2: city */
+                        __('Tassi could not locate the address "%1$s": the shipment was created with the city (%2$s), and the address is passed to the carrier as a landmark.', 'tassi-woocommerce'),
                         (string) ($payload['customer']['address'] ?? ''),
                         (string) ($payload['customer']['city'] ?? ''),
                     ));
                 }
                 $shipmentId = (int) ($created['shipment']['id'] ?? 0);
                 $order->update_meta_data(OrderMeta::SHIPMENT_ID, (string) $shipmentId);
+                $order->update_meta_data(OrderMeta::SHIPMENT_ATTEMPT, (string) $attempt);
                 $order->update_meta_data(OrderMeta::TRACKING_NUMBER, (string) ($created['shipment']['tracking_number'] ?? ''));
                 $order->update_meta_data(OrderMeta::OPTION_TYPE, $optionType);
 
-                $option = ShipmentPayload::findOption($created, $optionType);
-                if ($option === null) {
+                $routeId = ShipmentPayload::routeId($created, $optionType);
+                if ($routeId === null) {
                     $order->update_meta_data(OrderMeta::STATUS, OrderMeta::STATUS_NEEDS_ACTION);
                     $order->save();
-                    $order->add_order_note(sprintf(
-                        /* translators: 1: numéro d'expédition, 2: option */
-                        __('Tassi : expédition %1$d créée, mais l\'option « %2$s » payée par le client n\'est plus proposée. Rien n\'a été confirmé : choisissez une autre option dans le dashboard Tassi.', 'tassi-woocommerce'),
-                        $shipmentId,
-                        $optionType,
-                    ));
+                    $this->onOptionNoLongerOffered($client, $order, $shipmentId, $optionType);
 
                     return;
                 }
-                $routeId = $option['route_id'];
                 $order->update_meta_data(OrderMeta::ROUTE_ID, (string) $routeId);
                 $order->update_meta_data(OrderMeta::STATUS, OrderMeta::STATUS_CREATED);
                 $order->save();
             }
 
-            // 2. Un tarif de secours n'a pas été calculé par Tassi : le marchand valide le vrai prix.
+            // 2. A fallback rate was not priced by Tassi: the merchant checks the real price first.
             if ($shippingItem->get_meta('_tassi_fallback') === 'yes' && $order->get_meta(OrderMeta::ATTEMPT) === '') {
                 $order->update_meta_data(OrderMeta::STATUS, OrderMeta::STATUS_NEEDS_ACTION);
                 $order->save();
-                $order->add_order_note(__('Tassi : le client a payé le tarif de secours (Tassi ne répondait pas au paiement). Expédition créée mais non confirmée : vérifiez le prix, puis utilisez l\'action « Tassi : créer ou relancer l\'expédition ».', 'tassi-woocommerce'));
+                $order->add_order_note(__('Tassi: the customer paid the fallback rate (Tassi did not answer at checkout). The shipment is created but not confirmed: check the price, then use the "Tassi: create or retry the shipment" action.', 'tassi-woocommerce'));
 
                 return;
             }
 
-            // 3. Confirmation : les fonds sont bloqués sur le wallet.
-            $client->confirmShipment($routeId, ShipmentPayload::idempotencyKey($site, $order->get_id(), 'confirm', $attempt));
+            // 3. Confirmation: the funds are held on the wallet.
+            $client->shipments->confirm($routeId, ShipmentPayload::idempotencyKey($site, $order->get_id(), 'confirm', $attempt));
             $order->update_meta_data(OrderMeta::STATUS, OrderMeta::STATUS_CONFIRMED);
             $order->save();
             $order->add_order_note(sprintf(
-                /* translators: 1: option, 2: prix, 3: numéro de suivi */
-                __('Tassi : expédition confirmée (option %1$s, %2$s €). Numéro de suivi : %3$s.', 'tassi-woocommerce'),
+                /* translators: 1: delivery option, 2: price, 3: tracking number */
+                __('Tassi: shipment confirmed (%1$s option, €%2$s). Tracking number: %3$s.', 'tassi-woocommerce'),
                 $optionType,
                 wc_format_localized_price((string) $shippingItem->get_meta('_tassi_quoted_price')),
                 (string) $order->get_meta(OrderMeta::TRACKING_NUMBER),
             ));
-        } catch (TransportException $e) {
-            $this->retryLater($order, $e->getMessage());
-        } catch (ApiException $e) {
-            if ($e->status >= 500) {
-                $this->retryLater($order, $e->getMessage());
+        } catch (InvalidParametersException $e) {
+            // Refused by tassi-php before any call: the messages are ready for the merchant.
+            $this->fail($order, implode(' ', $e->getProblems()) . ' ' . self::retryHint());
+        } catch (TassiException $e) {
+            if (ApiErrors::isTemporary($e)) {
+                $this->retryLater($order, ApiErrors::describe($e));
 
                 return;
             }
             $message = match (true) {
-                $e instanceof AuthenticationException => __('clé API refusée (401). Vérifiez la clé dans les réglages Tassi.', 'tassi-woocommerce'),
-                $e instanceof BusinessRuleException => sprintf(__('refusé par Tassi (422) : %s.', 'tassi-woocommerce'), $e->describe()),
-                default => sprintf(__('erreur %1$d : %2$s.', 'tassi-woocommerce'), $e->status, $e->describe()),
+                $e instanceof AuthenticationException => __('API key refused (401). Check the key in the Tassi settings.', 'tassi-woocommerce'),
+                /* translators: %s: message from Tassi */
+                $e instanceof UnprocessableEntityException => sprintf(__('refused by Tassi (422): %s.', 'tassi-woocommerce'), ApiErrors::describe($e)),
+                /* translators: 1: HTTP status, 2: message from Tassi */
+                $e instanceof ApiException => sprintf(__('error %1$d: %2$s.', 'tassi-woocommerce'), $e->getStatusCode(), ApiErrors::describe($e)),
+                default => $e->getMessage() . '.',
             };
-            $this->fail($order, OrderMeta::STATUS_ERROR, $message . ' ' . __('Corrigez puis utilisez l\'action « Tassi : créer ou relancer l\'expédition ».', 'tassi-woocommerce'));
+            $this->fail($order, $message . ' ' . self::retryHint());
         }
+    }
+
+    /**
+     * The option paid by the customer is no longer offered: the shipment just created will never
+     * be confirmed. It is cancelled right away, otherwise the merchant's retry would leave it behind.
+     */
+    private function onOptionNoLongerOffered(TassiClient $client, \WC_Order $order, int $shipmentId, string $optionType): void
+    {
+        try {
+            $this->cancelUnconfirmed($client, $order, $shipmentId);
+            $order->add_order_note(sprintf(
+                /* translators: 1: delivery option, 2: shipment number */
+                __('Tassi: the "%1$s" option paid by the customer is no longer offered. Nothing was confirmed and shipment %2$d was cancelled. Choose another option with the customer, then use the "Tassi: create or retry the shipment" action.', 'tassi-woocommerce'),
+                $optionType,
+                $shipmentId,
+            ));
+        } catch (TassiException $e) {
+            // Kept in SHIPMENT_ID: the next attempt cancels it before creating a new one.
+            $order->add_order_note(sprintf(
+                /* translators: 1: delivery option, 2: shipment number, 3: error */
+                __('Tassi: the "%1$s" option paid by the customer is no longer offered. Nothing was confirmed. Shipment %2$d could not be cancelled yet (%3$s): it will be cancelled before the next attempt.', 'tassi-woocommerce'),
+                $optionType,
+                $shipmentId,
+                ApiErrors::describe($e),
+            ));
+            Plugin::instance()->log('warning', sprintf('Order %d: unconfirmed shipment %d not cancelled yet: %s', $order->get_id(), $shipmentId, ApiErrors::describe($e)));
+        }
+    }
+
+    /**
+     * Cancels a shipment that was created but never confirmed, then forgets it.
+     * A shipment that Tassi no longer knows, or that is already cancelled, counts as cancelled.
+     *
+     * @throws TassiException when Tassi refuses or cannot be reached
+     */
+    private function cancelUnconfirmed(TassiClient $client, \WC_Order $order, int $shipmentId): void
+    {
+        $key = ShipmentPayload::idempotencyKey(home_url(), $order->get_id(), 'cancel-unconfirmed-' . $shipmentId, 1);
+        try {
+            $client->shipments->cancel($shipmentId, 'Delivery option no longer offered', $key);
+        } catch (NotFoundException) {
+            // Already gone.
+        } catch (ApiException $e) {
+            if (ApiErrors::isTemporary($e)) {
+                throw $e;
+            }
+            $status = $client->shipments->get($shipmentId)['package']['status'] ?? null;
+            if (!in_array($status, [PackageStatus::CANCELLED, PackageStatus::ROUTE_REJECTED], true)) {
+                throw $e;
+            }
+        }
+        $order->delete_meta_data(OrderMeta::SHIPMENT_ID);
+        $order->delete_meta_data(OrderMeta::SHIPMENT_ATTEMPT);
+        $order->delete_meta_data(OrderMeta::TRACKING_NUMBER);
+        $order->delete_meta_data(OrderMeta::ROUTE_ID);
+        $order->save();
+        Plugin::instance()->log('info', sprintf('Order %d: unconfirmed shipment %d cancelled.', $order->get_id(), $shipmentId));
     }
 
     private function enqueue(\WC_Order $order, bool $force = false): void
@@ -223,22 +290,28 @@ final class ShipmentCreator
         $order->update_meta_data(OrderMeta::RETRIES, (string) $retries);
 
         if ($retries > self::MAX_RETRIES) {
-            $this->fail($order, OrderMeta::STATUS_ERROR, sprintf(__('Tassi ne répond pas (%s). Réessayez plus tard avec l\'action « Tassi : créer ou relancer l\'expédition ».', 'tassi-woocommerce'), $reason));
+            /* translators: %s: error */
+            $this->fail($order, sprintf(__('Tassi is not answering (%s). Try again later with the "Tassi: create or retry the shipment" action.', 'tassi-woocommerce'), $reason));
 
             return;
         }
         $order->save();
-        // Même tentative = même clé d'idempotence : si le premier appel avait réussi, Tassi rejoue sa réponse.
+        // Same attempt = same Idempotency-Key: if the first call went through, Tassi replays its response.
         as_schedule_single_action(time() + self::RETRY_DELAY * $retries, self::HOOK, ['order_id' => $order->get_id()], self::GROUP);
-        Plugin::instance()->log('warning', sprintf('Commande %d : nouvel essai %d/%d dans %d min (%s).', $order->get_id(), $retries, self::MAX_RETRIES, $retries * 5, $reason));
+        Plugin::instance()->log('warning', sprintf('Order %d: retry %d/%d in %d min (%s).', $order->get_id(), $retries, self::MAX_RETRIES, $retries * 5, $reason));
     }
 
-    private function fail(\WC_Order $order, string $status, string $message): void
+    private function fail(\WC_Order $order, string $message): void
     {
-        $order->update_meta_data(OrderMeta::STATUS, $status);
+        $order->update_meta_data(OrderMeta::STATUS, OrderMeta::STATUS_ERROR);
         $order->save();
-        $order->add_order_note(__('Tassi : expédition non créée : ', 'tassi-woocommerce') . $message);
-        Plugin::instance()->log('error', sprintf('Commande %d : %s', $order->get_id(), $message));
+        $order->add_order_note(__('Tassi: shipment not created: ', 'tassi-woocommerce') . $message);
+        Plugin::instance()->log('error', sprintf('Order %d: %s', $order->get_id(), $message));
+    }
+
+    private static function retryHint(): string
+    {
+        return __('Fix it, then use the "Tassi: create or retry the shipment" action.', 'tassi-woocommerce');
     }
 
     public static function tassiShippingItem(\WC_Order $order): ?\WC_Order_Item_Shipping

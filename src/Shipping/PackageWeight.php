@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace Tassi\WooCommerce\Shipping;
 
 /**
- * Poids d'un colis WooCommerce, en kilogrammes.
+ * Weight of a WooCommerce package, in kilograms.
  */
 final class PackageWeight
 {
     /**
-     * Somme des poids × quantités, convertie depuis l'unité de la boutique.
-     * Renvoie null si un produit à expédier n'a pas de poids : on ne peut pas tarifer.
+     * Sum of weights × quantities, converted from the shop's unit.
+     * Returns null when a product to ship has no weight: no rate can be computed.
      *
      * @param array<int|string,array<string,mixed>> $contents  $package['contents']
      */
@@ -34,8 +34,8 @@ final class PackageWeight
     }
 
     /**
-     * Arrondi au 0,1 kg supérieur (jamais en dessous du poids réel), minimum 0,1 kg.
-     * Sert à la fois au cache et à la requête, pour que le prix affiché corresponde au poids envoyé.
+     * Rounded up to the next 0.1 kg (never below the real weight), at least 0.1 kg.
+     * Used for both the cache and the request, so the price shown matches the weight sent.
      */
     public static function roundUp(float $kg): float
     {
