@@ -35,6 +35,9 @@ php "$root/bin/i18n.php" mo
 cp "$root"/languages/*.mo "$dir/languages/"
 
 cd "$dir"
+# Without its own suffix, the build's autoloader has the same class name as the project's one
+# (both come from composer.lock) and Strauss, which loads both, stops with a fatal error.
+composer config autoloader-suffix TassiWooCommerce
 composer install --no-dev --no-interaction --no-progress --prefer-dist --quiet
 # Strauss loads the autoloader of the current folder (the build, without Strauss): the project one comes first.
 php -d auto_prepend_file="$root/vendor/autoload.php" "$root/vendor/brianhenryie/strauss/bin/strauss" --no-interaction
