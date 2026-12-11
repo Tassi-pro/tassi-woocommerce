@@ -160,7 +160,6 @@ final class ShipmentCreator
                 $order->update_meta_data(OrderMeta::TRACKING_NUMBER, (string) ($created['shipment']['tracking_number'] ?? ''));
 
                 $routeId = ShipmentPayload::routeId($created, $optionType);
-                $price = (string) $shippingItem->get_meta(OrderMeta::ITEM_QUOTED_PRICE);
                 if ($routeId === null) {
                     // The paid option is gone and the merchant cannot change it: ship with the cheapest one left.
                     $option = ShipmentPayload::cheapestOption($created);
@@ -174,12 +173,10 @@ final class ShipmentCreator
                     $routeId = (int) $option['route']['id'];
                     $this->noteOptionReplaced($order, $optionType, $option, (string) $shippingItem->get_total());
                     $optionType = $option['option_type'];
-                    $price = '';
                 }
-                // The quote is what the wallet is charged; a fallback or replaced option only has Tassi's cost.
-                $optionPrice = $price !== '' ? $price : (string) (Shipments::findOption($created, $optionType)['cost'] ?? '');
                 $order->update_meta_data(OrderMeta::OPTION_TYPE, $optionType);
-                $order->update_meta_data(OrderMeta::OPTION_PRICE, $optionPrice);
+                // Carrier cost only: the Tassi commission is added at confirmation.
+                $order->update_meta_data(OrderMeta::CARRIER_COST, (string) (Shipments::findOption($created, $optionType)['cost'] ?? ''));
                 $order->update_meta_data(OrderMeta::ROUTE_ID, (string) $routeId);
                 $order->update_meta_data(OrderMeta::STATUS, OrderMeta::STATUS_CREATED);
                 $order->save();
@@ -190,10 +187,10 @@ final class ShipmentCreator
                 $order->update_meta_data(OrderMeta::STATUS, OrderMeta::STATUS_NEEDS_ACTION);
                 $order->save();
                 $order->add_order_note(sprintf(
-                    /* translators: 1: delivery option, 2: price Tassi will charge, 3: price paid by the customer */
-                    __('Tassi: the customer paid the fallback rate (Tassi did not answer at checkout). The shipment is created but not confirmed. Tassi\'s price for the "%1$s" option is €%2$s and the customer paid €%3$s: if you accept it, use the "Tassi: create or retry the shipment" action.', 'tassi-woocommerce'),
+                    /* translators: 1: delivery option, 2: carrier cost, 3: price paid by the customer */
+                    __('Tassi: the customer paid the fallback rate (Tassi did not answer at checkout). The shipment is created but not confirmed. The carrier cost of the "%1$s" option is €%2$s before the Tassi commission, and the customer paid €%3$s: if you accept it, use the "Tassi: create or retry the shipment" action.', 'tassi-woocommerce'),
                     self::optionLabel((string) $order->get_meta(OrderMeta::OPTION_TYPE)),
-                    wc_format_localized_price((string) $order->get_meta(OrderMeta::OPTION_PRICE)),
+                    wc_format_localized_price((string) $order->get_meta(OrderMeta::CARRIER_COST)),
                     wc_format_localized_price((string) $shippingItem->get_total()),
                 ));
 
@@ -201,14 +198,14 @@ final class ShipmentCreator
             }
 
             // 3. Confirmation: the funds are held on the wallet.
-            $client->shipments->confirm($routeId, ShipmentPayload::idempotencyKey($site, $order->get_id(), 'confirm', $attempt));
+            $confirmed = $client->shipments->confirm($routeId, ShipmentPayload::idempotencyKey($site, $order->get_id(), 'confirm', $attempt));
             $order->update_meta_data(OrderMeta::STATUS, OrderMeta::STATUS_CONFIRMED);
             $order->save();
             $order->add_order_note(sprintf(
-                /* translators: 1: delivery option, 2: price, 3: tracking number */
-                __('Tassi: shipment confirmed (%1$s option, €%2$s). Tracking number: %3$s.', 'tassi-woocommerce'),
+                /* translators: 1: delivery option, 2: amount charged to the Tassi wallet, 3: tracking number */
+                __('Tassi: shipment confirmed (%1$s option, €%2$s charged to your Tassi wallet). Tracking number: %3$s.', 'tassi-woocommerce'),
                 self::optionLabel((string) $order->get_meta(OrderMeta::OPTION_TYPE)),
-                wc_format_localized_price((string) $order->get_meta(OrderMeta::OPTION_PRICE)),
+                wc_format_localized_price((string) ($confirmed['breakdown']['total_charged'] ?? '')),
                 (string) $order->get_meta(OrderMeta::TRACKING_NUMBER),
             ));
         } catch (InvalidParametersException $e) {
@@ -236,8 +233,8 @@ final class ShipmentCreator
     private function noteOptionReplaced(\WC_Order $order, string $paidType, array $option, string $paidPrice): void
     {
         $order->add_order_note(sprintf(
-            /* translators: 1: option paid by the customer, 2: option used instead, 3: price of the option used, 4: price paid by the customer */
-            __('Tassi: the "%1$s" option paid by the customer is no longer offered. The shipment will use the cheapest option still offered, "%2$s", at €%3$s (the customer paid €%4$s).', 'tassi-woocommerce'),
+            /* translators: 1: option paid by the customer, 2: option used instead, 3: its carrier cost, 4: price paid by the customer */
+            __('Tassi: the "%1$s" option paid by the customer is no longer offered. The shipment uses the cheapest option still offered, "%2$s", with a carrier cost of €%3$s before the Tassi commission (the customer paid €%4$s).', 'tassi-woocommerce'),
             self::optionLabel($paidType),
             self::optionLabel($option['option_type']),
             wc_format_localized_price((string) ($option['cost'] ?? '')),

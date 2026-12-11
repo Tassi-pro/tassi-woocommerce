@@ -365,14 +365,14 @@ msgstr "Tassi n'a pas localisé l'adresse « %1$s » : expédition créée avec 
 
 #: src/Order/ShipmentCreator.php:180
 #, php-format
-msgid "Tassi: the customer paid the fallback rate (Tassi did not answer at checkout). The shipment is created but not confirmed. Tassi\'s price for the \"%1$s\" option is €%2$s and the customer paid €%3$s: if you accept it, use the \"Tassi: create or retry the shipment\" action."
-msgstr "Tassi : le client a payé le tarif de secours (Tassi ne répondait pas au paiement). Expédition créée mais non confirmée. Le prix Tassi de l'option « %1$s » est de %2$s € et le client a payé %3$s € : si vous l'acceptez, utilisez l'action « Tassi : créer ou relancer l'expédition »."
+msgid "Tassi: the customer paid the fallback rate (Tassi did not answer at checkout). The shipment is created but not confirmed. The carrier cost of the \"%1$s\" option is €%2$s before the Tassi commission, and the customer paid €%3$s: if you accept it, use the \"Tassi: create or retry the shipment\" action."
+msgstr "Tassi : le client a payé le tarif de secours (Tassi ne répondait pas au paiement). Expédition créée mais non confirmée. Le coût transporteur de l'option « %1$s » est de %2$s € hors commission Tassi, et le client a payé %3$s € : si vous l'acceptez, utilisez l'action « Tassi : créer ou relancer l'expédition »."
 
 #. translators: 1: delivery option, 2: price, 3: tracking number
 #: src/Order/ShipmentCreator.php:191
 #, php-format
-msgid "Tassi: shipment confirmed (%1$s option, €%2$s). Tracking number: %3$s."
-msgstr "Tassi : expédition confirmée (option %1$s, %2$s €). Numéro de suivi : %3$s."
+msgid "Tassi: shipment confirmed (%1$s option, €%2$s charged to your Tassi wallet). Tracking number: %3$s."
+msgstr "Tassi : expédition confirmée (option %1$s, %2$s € débités de votre wallet Tassi). Numéro de suivi : %3$s."
 
 #: src/Order/ShipmentCreator.php:206
 msgid "API key refused (401). Check the key in the Tassi settings."
@@ -392,8 +392,8 @@ msgstr "erreur %1$d : %2$s."
 
 #. translators: 1: option paid by the customer, 2: option used instead, 3: price of the option used, 4: price paid by the customer
 #, php-format
-msgid "Tassi: the \"%1$s\" option paid by the customer is no longer offered. The shipment will use the cheapest option still offered, \"%2$s\", at €%3$s (the customer paid €%4$s)."
-msgstr "Tassi : l'option « %1$s » payée par le client n'est plus proposée. L'expédition utilisera l'option la moins chère encore proposée, « %2$s », à %3$s € (le client a payé %4$s €)."
+msgid "Tassi: the \"%1$s\" option paid by the customer is no longer offered. The shipment uses the cheapest option still offered, \"%2$s\", with a carrier cost of €%3$s before the Tassi commission (the customer paid €%4$s)."
+msgstr "Tassi : l'option « %1$s » payée par le client n'est plus proposée. L'expédition utilise l'option la moins chère encore proposée, « %2$s », avec un coût transporteur de %3$s € hors commission Tassi (le client a payé %4$s €)."
 
 #. translators: 1: delivery option, 2: shipment number
 #: src/Order/ShipmentCreator.php:227
