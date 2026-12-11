@@ -22,6 +22,45 @@ final class PickupPointsTest extends TestCase
         $this->assertSame(5, $countries[1]['id']);
     }
 
+    public function testCountriesReadEveryPage(): void
+    {
+        $queries = [];
+        $pages = [
+            1 => ['countries' => [['id' => 5, 'code' => 'BJ', 'name' => 'Benin']], 'meta' => ['next_page' => 2]],
+            2 => ['countries' => [['id' => 31, 'code' => 'TG', 'name' => 'Togo']], 'meta' => ['next_page' => null]],
+        ];
+
+        $countries = PickupPoints::fetchCountries(function (array $query) use (&$queries, $pages): array {
+            $queries[] = $query;
+
+            return $pages[$query['page']];
+        }, 'en');
+
+        $this->assertSame([5, 31], array_column($countries, 'id'));
+        $this->assertSame(['page' => 1, 'per_page' => PickupPoints::COUNTRIES_PER_PAGE, 'locale' => 'en'], $queries[0]);
+        $this->assertCount(2, $queries);
+    }
+
+    public function testCountriesStopWithoutPagination(): void
+    {
+        $calls = 0;
+        PickupPoints::fetchCountries(function () use (&$calls): array {
+            $calls++;
+
+            return ['countries' => [['id' => 5, 'code' => 'BJ', 'name' => 'Benin']]];
+        }, 'fr');
+
+        $this->assertSame(1, $calls);
+    }
+
+    public function testCountryLanguage(): void
+    {
+        $this->assertSame('fr', PickupPoints::countryLanguage('fr_FR'));
+        $this->assertSame('fr', PickupPoints::countryLanguage('fr_BE'));
+        $this->assertSame('en', PickupPoints::countryLanguage('en_US'));
+        $this->assertSame('en', PickupPoints::countryLanguage('de_DE'));
+    }
+
     public function testPickupPointsList(): void
     {
         $points = PickupPoints::parseList(['pickup_points' => [

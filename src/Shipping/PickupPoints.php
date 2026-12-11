@@ -35,6 +35,42 @@ final class PickupPoints
         return $points;
     }
 
+    /** Page size asked to GET /countries: every country in one call on recent API versions. */
+    public const COUNTRIES_PER_PAGE = 300;
+
+    /** Guard against an API that would always announce a next page. */
+    private const MAX_COUNTRY_PAGES = 20;
+
+    /**
+     * Every available country, page after page: older API versions ignore per_page
+     * and return 25 countries per page.
+     *
+     * @param callable(array<string,int|string>): array<mixed> $fetch Calls GET /countries with this query.
+     * @param string $language "fr" or "en", see countryLanguage().
+     * @return list<array{id:int,code:string,name:string}>
+     */
+    public static function fetchCountries(callable $fetch, string $language): array
+    {
+        $all = [];
+        for ($page = 1; $page <= self::MAX_COUNTRY_PAGES; $page++) {
+            $response = $fetch(['page' => $page, 'per_page' => self::COUNTRIES_PER_PAGE, 'locale' => $language]);
+            foreach ((array) ($response['countries'] ?? []) as $country) {
+                $all[] = $country;
+            }
+            if (empty($response['meta']['next_page'])) {
+                break;
+            }
+        }
+
+        return self::parseCountries(['countries' => $all]);
+    }
+
+    /** Tassi names countries in French and English: "fr_FR" → "fr", any other locale → "en". */
+    public static function countryLanguage(string $wpLocale): string
+    {
+        return str_starts_with(strtolower($wpLocale), 'fr') ? 'fr' : 'en';
+    }
+
     /**
      * Countries available at Tassi, sorted by name.
      *
