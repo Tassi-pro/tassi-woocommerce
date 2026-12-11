@@ -28,9 +28,9 @@ final class PackageStatusTest extends TestCase
 
     public function testFinalStatusesStopTheSync(): void
     {
-        $this->assertContains('delivered', PackageStatusUpdater::FINAL);
-        $this->assertContains('route_rejected', PackageStatusUpdater::FINAL);
-        $this->assertNotContains('in_transit', PackageStatusUpdater::FINAL);
+        $this->assertContains('delivered', PackageStatus::FINAL);
+        $this->assertContains('route_rejected', PackageStatus::FINAL);
+        $this->assertNotContains('in_transit', PackageStatus::FINAL);
     }
 
     public function testEveryTassiStatusHasALabel(): void

@@ -101,15 +101,8 @@ final class SettingsPage
                 'type' => 'single_select_country',
                 'id' => Settings::OPT_ORIGIN_COUNTRY,
                 'title' => __('Pickup point country', 'tassi-woocommerce'),
-                'desc' => __('Any delivery to another country is international: every product then needs an HS code.', 'tassi-woocommerce'),
+                'desc' => __('Any delivery to another country is international: every product then needs an HS code. Set automatically when you create the pickup point here; when you pick an existing one, the store country is used.', 'tassi-woocommerce'),
                 'default' => '',
-            ],
-            [
-                'type' => 'number',
-                'id' => Settings::OPT_TIMEOUT,
-                'title' => __('Network timeout (s)', 'tassi-woocommerce'),
-                'custom_attributes' => ['min' => 1, 'max' => 60, 'step' => 1],
-                'default' => (string) Settings::DEFAULT_TIMEOUT,
             ],
             ['type' => 'sectionend', 'id' => 'tassi_wc_section'],
             [

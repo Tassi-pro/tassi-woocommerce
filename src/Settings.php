@@ -12,25 +12,12 @@ use Tassi\WooCommerce\Support\Crypto;
  */
 final class Settings
 {
-    public const DEFAULT_TIMEOUT = 10;
-
     public const OPT_ENVIRONMENT = 'tassi_wc_environment';
     public const OPT_API_KEY = 'tassi_wc_api_key';
     public const OPT_PICKUP_POINT_ID = 'tassi_wc_pickup_point_id';
     public const OPT_ORIGIN_COUNTRY = 'tassi_wc_origin_country';
-    public const OPT_TIMEOUT = 'tassi_wc_timeout';
     public const OPT_WEBHOOK_SECRET = 'tassi_wc_webhook_secret';
     public const OPT_WEBHOOK_ENDPOINT_ID = 'tassi_wc_webhook_endpoint_id';
-
-    /**
-     * Settings that only exist in one environment: a sandbox pickup point or webhook endpoint
-     * means nothing in production. They are cleared when the merchant switches environment.
-     */
-    public const ENVIRONMENT_OPTIONS = [
-        self::OPT_PICKUP_POINT_ID,
-        self::OPT_WEBHOOK_SECRET,
-        self::OPT_WEBHOOK_ENDPOINT_ID,
-    ];
 
     /** TassiClient::ENV_SANDBOX or TassiClient::ENV_PRODUCTION: tassi-php derives the API URL from it. */
     public function environment(): string
@@ -40,15 +27,13 @@ final class Settings
             : TassiClient::ENV_SANDBOX;
     }
 
-    public function isProduction(): bool
-    {
-        return $this->environment() === TassiClient::ENV_PRODUCTION;
-    }
-
-    /** Clears the settings tied to the previous environment. */
+    /**
+     * Clears the settings tied to the previous environment: a sandbox pickup point or webhook
+     * endpoint means nothing in production.
+     */
     public function resetEnvironmentData(): void
     {
-        foreach (self::ENVIRONMENT_OPTIONS as $option) {
+        foreach ([self::OPT_PICKUP_POINT_ID, self::OPT_WEBHOOK_SECRET, self::OPT_WEBHOOK_ENDPOINT_ID] as $option) {
             delete_option($option);
         }
     }
@@ -78,7 +63,7 @@ final class Settings
 
     public function apiKeyFromConstant(): bool
     {
-        return defined('TASSI_API_KEY');
+        return defined('TASSI_API_KEY') && is_string(constant('TASSI_API_KEY')) && constant('TASSI_API_KEY') !== '';
     }
 
     /** Webhook signing secret (whsec_…), stored encrypted. */
@@ -112,13 +97,6 @@ final class Settings
         }
 
         return strtoupper(explode(':', $value)[0]);
-    }
-
-    public function timeout(): int
-    {
-        $timeout = (int) get_option(self::OPT_TIMEOUT, self::DEFAULT_TIMEOUT);
-
-        return max(1, min(60, $timeout ?: self::DEFAULT_TIMEOUT));
     }
 
     public function isConfigured(): bool

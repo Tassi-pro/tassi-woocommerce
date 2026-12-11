@@ -61,11 +61,11 @@ final class ShipmentPayload
             $hsCode = ProductData::hsCode($product);
             if ($international && $hsCode === null) {
                 /* translators: %s: product name */
-                $problems[] = sprintf(__('the product "%s" has no HS code (Commodity code), required for international shipping.', 'tassi-woocommerce'), $product->get_name());
+                $problems[] = sprintf(__('the product "%s" has no HS code (product Shipping tab) or Commodity code (WooCommerce 11.3+), required for international shipping.', 'tassi-woocommerce'), $product->get_name());
             }
 
             $line = [
-                'description' => self::truncate(ProductData::customsDescription($product) ?? $product->get_name(), 100),
+                'description' => mb_substr(trim(wp_strip_all_tags(ProductData::customsDescription($product) ?? $product->get_name())), 0, 100),
                 'quantity' => $quantity,
                 'unit_value' => round((float) $item->get_total() / $quantity, 2),
                 'net_weight' => round((float) wc_get_weight((float) $product->get_weight(), 'kg'), 3),
@@ -188,18 +188,28 @@ final class ShipmentPayload
     }
 
     /**
+     * The cheapest delivery option that has a route, in the POST /shipments response.
+     *
+     * @param array<mixed> $response
+     * @return array<string,mixed>|null
+     */
+    public static function cheapestOption(array $response): ?array
+    {
+        $options = array_filter(
+            (array) ($response['delivery_options'] ?? []),
+            static fn (mixed $o): bool => is_array($o) && is_string($o['option_type'] ?? null) && is_numeric($o['route']['id'] ?? null),
+        );
+        usort($options, static fn (array $a, array $b): int => (float) ($a['cost'] ?? INF) <=> (float) ($b['cost'] ?? INF));
+
+        return $options[0] ?? null;
+    }
+
+    /**
      * Stable Idempotency-Key for an order, an operation and an attempt.
      * The site hash avoids collisions between two shops on the same Tassi account.
      */
     public static function idempotencyKey(string $siteUrl, int $orderId, string $operation, int $attempt): string
     {
         return sprintf('wc-%s-%d-%s-%d', substr(hash('sha256', $siteUrl), 0, 10), $orderId, $operation, max(1, $attempt));
-    }
-
-    private static function truncate(string $text, int $max): string
-    {
-        $text = trim(wp_strip_all_tags($text));
-
-        return function_exists('mb_substr') ? mb_substr($text, 0, $max) : substr($text, 0, $max);
     }
 }

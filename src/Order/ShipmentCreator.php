@@ -11,6 +11,7 @@ use Tassi\Exception\NotFoundException;
 use Tassi\Exception\TassiException;
 use Tassi\Exception\UnprocessableEntityException;
 use Tassi\PackageStatus;
+use Tassi\Service\Shipments;
 use Tassi\TassiClient;
 use Tassi\WooCommerce\Plugin;
 use Tassi\WooCommerce\Shipping\TassiShippingMethod;
@@ -27,16 +28,15 @@ use Tassi\WooCommerce\Support\ApiErrors;
 final class ShipmentCreator
 {
     public const HOOK = 'tassi_wc_create_shipment';
-    public const GROUP = 'tassi';
     public const ORDER_ACTION = 'tassi_create_shipment';
     private const MAX_RETRIES = 3;
     private const RETRY_DELAY = 5 * MINUTE_IN_SECONDS;
 
     public function register(): void
     {
-        add_action('woocommerce_order_status_processing', [$this, 'onOrderPaid'], 10, 1);
-        add_action('woocommerce_order_status_completed', [$this, 'onOrderPaid'], 10, 1);
-        add_action(self::HOOK, [$this, 'run'], 10, 1);
+        add_action('woocommerce_order_status_processing', [$this, 'onOrderPaid']);
+        add_action('woocommerce_order_status_completed', [$this, 'onOrderPaid']);
+        add_action(self::HOOK, [$this, 'run']);
         add_filter('woocommerce_order_actions', [$this, 'addOrderAction'], 10, 2);
         add_action('woocommerce_order_action_' . self::ORDER_ACTION, [$this, 'onManualAction']);
         add_filter('woocommerce_hidden_order_itemmeta', [$this, 'hideItemMeta']);
@@ -50,7 +50,7 @@ final class ShipmentCreator
      */
     public function hideItemMeta(array $keys): array
     {
-        return array_merge($keys, ['_tassi_option_type', '_tassi_quoted_price', '_tassi_international', '_tassi_fallback']);
+        return array_merge($keys, [OrderMeta::ITEM_OPTION_TYPE, OrderMeta::ITEM_QUOTED_PRICE, OrderMeta::ITEM_INTERNATIONAL, OrderMeta::ITEM_FALLBACK]);
     }
 
     /** @param int|string $orderId */
@@ -117,8 +117,8 @@ final class ShipmentCreator
             return;
         }
 
-        $optionType = (string) $shippingItem->get_meta('_tassi_option_type');
-        $international = $shippingItem->get_meta('_tassi_international') === 'yes'
+        $optionType = (string) $shippingItem->get_meta(OrderMeta::ITEM_OPTION_TYPE);
+        $international = $shippingItem->get_meta(OrderMeta::ITEM_INTERNATIONAL) === 'yes'
             || strtoupper($order->get_shipping_country()) !== $settings->originCountry();
         $attempt = max(1, (int) $order->get_meta(OrderMeta::ATTEMPT));
         $site = home_url();
@@ -158,39 +158,54 @@ final class ShipmentCreator
                 $order->update_meta_data(OrderMeta::SHIPMENT_ID, (string) $shipmentId);
                 $order->update_meta_data(OrderMeta::SHIPMENT_ATTEMPT, (string) $attempt);
                 $order->update_meta_data(OrderMeta::TRACKING_NUMBER, (string) ($created['shipment']['tracking_number'] ?? ''));
-                $order->update_meta_data(OrderMeta::OPTION_TYPE, $optionType);
 
                 $routeId = ShipmentPayload::routeId($created, $optionType);
                 if ($routeId === null) {
-                    $order->update_meta_data(OrderMeta::STATUS, OrderMeta::STATUS_NEEDS_ACTION);
-                    $order->save();
-                    $this->onOptionNoLongerOffered($client, $order, $shipmentId, $optionType);
+                    // The paid option is gone and the merchant cannot change it: ship with the cheapest one left.
+                    $option = ShipmentPayload::cheapestOption($created);
+                    if ($option === null) {
+                        $order->update_meta_data(OrderMeta::STATUS, OrderMeta::STATUS_NEEDS_ACTION);
+                        $order->save();
+                        $this->onNoOptionOffered($client, $order, $shipmentId, $optionType);
 
-                    return;
+                        return;
+                    }
+                    $routeId = (int) $option['route']['id'];
+                    $this->noteOptionReplaced($order, $optionType, $option, (string) $shippingItem->get_total());
+                    $optionType = $option['option_type'];
                 }
+                $order->update_meta_data(OrderMeta::OPTION_TYPE, $optionType);
+                // Carrier cost only: the Tassi commission is added at confirmation.
+                $order->update_meta_data(OrderMeta::CARRIER_COST, (string) (Shipments::findOption($created, $optionType)['cost'] ?? ''));
                 $order->update_meta_data(OrderMeta::ROUTE_ID, (string) $routeId);
                 $order->update_meta_data(OrderMeta::STATUS, OrderMeta::STATUS_CREATED);
                 $order->save();
             }
 
             // 2. A fallback rate was not priced by Tassi: the merchant checks the real price first.
-            if ($shippingItem->get_meta('_tassi_fallback') === 'yes' && $order->get_meta(OrderMeta::ATTEMPT) === '') {
+            if ($shippingItem->get_meta(OrderMeta::ITEM_FALLBACK) === 'yes' && $order->get_meta(OrderMeta::ATTEMPT) === '') {
                 $order->update_meta_data(OrderMeta::STATUS, OrderMeta::STATUS_NEEDS_ACTION);
                 $order->save();
-                $order->add_order_note(__('Tassi: the customer paid the fallback rate (Tassi did not answer at checkout). The shipment is created but not confirmed: check the price, then use the "Tassi: create or retry the shipment" action.', 'tassi-woocommerce'));
+                $order->add_order_note(sprintf(
+                    /* translators: 1: delivery option, 2: carrier cost, 3: price paid by the customer */
+                    __('Tassi: the customer paid the fallback rate (Tassi did not answer at checkout). The shipment is created but not confirmed. The carrier cost of the "%1$s" option is €%2$s before the Tassi commission, and the customer paid €%3$s: if you accept it, use the "Tassi: create or retry the shipment" action.', 'tassi-woocommerce'),
+                    self::optionLabel((string) $order->get_meta(OrderMeta::OPTION_TYPE)),
+                    wc_format_localized_price((string) $order->get_meta(OrderMeta::CARRIER_COST)),
+                    wc_format_localized_price((string) $shippingItem->get_total()),
+                ));
 
                 return;
             }
 
             // 3. Confirmation: the funds are held on the wallet.
-            $client->shipments->confirm($routeId, ShipmentPayload::idempotencyKey($site, $order->get_id(), 'confirm', $attempt));
+            $confirmed = $client->shipments->confirm($routeId, ShipmentPayload::idempotencyKey($site, $order->get_id(), 'confirm', $attempt));
             $order->update_meta_data(OrderMeta::STATUS, OrderMeta::STATUS_CONFIRMED);
             $order->save();
             $order->add_order_note(sprintf(
-                /* translators: 1: delivery option, 2: price, 3: tracking number */
-                __('Tassi: shipment confirmed (%1$s option, €%2$s). Tracking number: %3$s.', 'tassi-woocommerce'),
-                $optionType,
-                wc_format_localized_price((string) $shippingItem->get_meta('_tassi_quoted_price')),
+                /* translators: 1: delivery option, 2: amount charged to the Tassi wallet, 3: tracking number */
+                __('Tassi: shipment confirmed (%1$s option, €%2$s charged to your Tassi wallet). Tracking number: %3$s.', 'tassi-woocommerce'),
+                self::optionLabel((string) $order->get_meta(OrderMeta::OPTION_TYPE)),
+                wc_format_localized_price((string) ($confirmed['breakdown']['total_charged'] ?? '')),
                 (string) $order->get_meta(OrderMeta::TRACKING_NUMBER),
             ));
         } catch (InvalidParametersException $e) {
@@ -214,31 +229,50 @@ final class ShipmentCreator
         }
     }
 
-    /**
-     * The option paid by the customer is no longer offered: the shipment just created will never
-     * be confirmed. It is cancelled right away, otherwise the merchant's retry would leave it behind.
-     */
-    private function onOptionNoLongerOffered(TassiClient $client, \WC_Order $order, int $shipmentId, string $optionType): void
+    /** @param array<string,mixed> $option The option used instead of the one the customer paid. */
+    private function noteOptionReplaced(\WC_Order $order, string $paidType, array $option, string $paidPrice): void
     {
+        $order->add_order_note(sprintf(
+            /* translators: 1: option paid by the customer, 2: option used instead, 3: its carrier cost, 4: price paid by the customer */
+            __('Tassi: the "%1$s" option paid by the customer is no longer offered. The shipment uses the cheapest option still offered, "%2$s", with a carrier cost of €%3$s before the Tassi commission (the customer paid €%4$s).', 'tassi-woocommerce'),
+            self::optionLabel($paidType),
+            self::optionLabel($option['option_type']),
+            wc_format_localized_price((string) ($option['cost'] ?? '')),
+            wc_format_localized_price($paidPrice),
+        ));
+    }
+
+    /**
+     * No delivery option is offered any more: the shipment just created will never be confirmed.
+     * It is cancelled right away, otherwise the merchant's retry would leave it behind.
+     */
+    private function onNoOptionOffered(TassiClient $client, \WC_Order $order, int $shipmentId, string $optionType): void
+    {
+        $label = self::optionLabel($optionType);
         try {
             $this->cancelUnconfirmed($client, $order, $shipmentId);
             $order->add_order_note(sprintf(
                 /* translators: 1: delivery option, 2: shipment number */
-                __('Tassi: the "%1$s" option paid by the customer is no longer offered. Nothing was confirmed and shipment %2$d was cancelled. Choose another option with the customer, then use the "Tassi: create or retry the shipment" action.', 'tassi-woocommerce'),
-                $optionType,
+                __('Tassi: no delivery option is offered any more for this order (the customer paid "%1$s"). Nothing was confirmed and shipment %2$d was cancelled. Handle this shipment from the Tassi dashboard.', 'tassi-woocommerce'),
+                $label,
                 $shipmentId,
             ));
         } catch (TassiException $e) {
             // Kept in SHIPMENT_ID: the next attempt cancels it before creating a new one.
             $order->add_order_note(sprintf(
                 /* translators: 1: delivery option, 2: shipment number, 3: error */
-                __('Tassi: the "%1$s" option paid by the customer is no longer offered. Nothing was confirmed. Shipment %2$d could not be cancelled yet (%3$s): it will be cancelled before the next attempt.', 'tassi-woocommerce'),
-                $optionType,
+                __('Tassi: no delivery option is offered any more for this order (the customer paid "%1$s"). Nothing was confirmed. Shipment %2$d could not be cancelled yet (%3$s): it will be cancelled before the next attempt. Handle this shipment from the Tassi dashboard.', 'tassi-woocommerce'),
+                $label,
                 $shipmentId,
                 ApiErrors::describe($e),
             ));
             Plugin::instance()->log('warning', sprintf('Order %d: unconfirmed shipment %d not cancelled yet: %s', $order->get_id(), $shipmentId, ApiErrors::describe($e)));
         }
+    }
+
+    private static function optionLabel(string $optionType): string
+    {
+        return TassiShippingMethod::optionLabels()[$optionType] ?? $optionType;
     }
 
     /**
@@ -274,14 +308,14 @@ final class ShipmentCreator
     private function enqueue(\WC_Order $order, bool $force = false): void
     {
         $args = ['order_id' => $order->get_id()];
-        if (!$force && as_has_scheduled_action(self::HOOK, $args, self::GROUP)) {
+        if (!$force && as_has_scheduled_action(self::HOOK, $args, Plugin::AS_GROUP)) {
             return;
         }
         if ($order->get_meta(OrderMeta::STATUS) === '') {
             $order->update_meta_data(OrderMeta::STATUS, OrderMeta::STATUS_PENDING);
             $order->save();
         }
-        as_enqueue_async_action(self::HOOK, $args, self::GROUP);
+        as_enqueue_async_action(self::HOOK, $args, Plugin::AS_GROUP);
     }
 
     private function retryLater(\WC_Order $order, string $reason): void
@@ -297,8 +331,8 @@ final class ShipmentCreator
         }
         $order->save();
         // Same attempt = same Idempotency-Key: if the first call went through, Tassi replays its response.
-        as_schedule_single_action(time() + self::RETRY_DELAY * $retries, self::HOOK, ['order_id' => $order->get_id()], self::GROUP);
-        Plugin::instance()->log('warning', sprintf('Order %d: retry %d/%d in %d min (%s).', $order->get_id(), $retries, self::MAX_RETRIES, $retries * 5, $reason));
+        as_schedule_single_action(time() + self::RETRY_DELAY * $retries, self::HOOK, ['order_id' => $order->get_id()], Plugin::AS_GROUP);
+        Plugin::instance()->log('warning', sprintf('Order %d: retry %d/%d in %d min (%s).', $order->get_id(), $retries, self::MAX_RETRIES, intdiv(self::RETRY_DELAY * $retries, MINUTE_IN_SECONDS), $reason));
     }
 
     private function fail(\WC_Order $order, string $message): void

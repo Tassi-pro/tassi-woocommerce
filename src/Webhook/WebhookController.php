@@ -38,7 +38,7 @@ final class WebhookController
     public function register(): void
     {
         add_action('rest_api_init', [$this, 'registerRoute']);
-        add_action(self::PROCESS_HOOK, [$this, 'process'], 10, 1);
+        add_action(self::PROCESS_HOOK, [$this, 'process']);
     }
 
     public function registerRoute(): void
@@ -91,13 +91,11 @@ final class WebhookController
         try {
             $actionId = as_enqueue_async_action(self::PROCESS_HOOK, [[
                 'event_id' => $eventId,
-                'type' => $type,
                 'package_id' => (int) ($object['id'] ?? 0),
-                'order_reference' => (string) ($object['order_reference'] ?? ''),
                 'status' => (string) ($object['status'] ?? substr($type, strlen('package.'))),
                 'updated_at' => (string) ($object['updated_at'] ?? $event['created_at'] ?? ''),
-                'event' => is_array($object['last_tracking_event'] ?? null) ? $object['last_tracking_event'] : null,
-            ]], 'tassi');
+                'location' => is_string($object['last_tracking_event']['location'] ?? null) ? $object['last_tracking_event']['location'] : '',
+            ]], Plugin::AS_GROUP);
         } catch (\Throwable $e) {
             $plugin->log('error', sprintf('Webhook %s not queued: %s', $eventId, $e->getMessage()));
             $actionId = 0;
@@ -112,40 +110,30 @@ final class WebhookController
     }
 
     /**
-     * @param array{event_id:string,type:string,package_id:int,order_reference:string,status:string,updated_at:string,event:array<string,mixed>|null} $data
+     * @param array{event_id:string,package_id:int,status:string,updated_at:string,location:string} $data
      */
     public function process(array $data): void
     {
-        $order = self::findOrder($data['package_id'], $data['order_reference']);
+        $order = self::findOrder($data['package_id']);
         if (!$order instanceof \WC_Order) {
             Plugin::instance()->log('info', sprintf('Webhook %s: no order for package %d.', $data['event_id'], $data['package_id']));
 
             return;
         }
-        $location = is_array($data['event']) && is_string($data['event']['location'] ?? null) ? $data['event']['location'] : '';
-        PackageStatusUpdater::apply($order, $data['status'], $data['updated_at'], $location);
+        PackageStatusUpdater::apply($order, $data['status'], $data['updated_at'], $data['location']);
     }
 
-    private static function findOrder(int $packageId, string $orderReference): ?\WC_Order
+    private static function findOrder(int $packageId): ?\WC_Order
     {
-        if ($packageId > 0) {
-            $orders = wc_get_orders([
-                'limit' => 1,
-                'meta_key' => OrderMeta::SHIPMENT_ID, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
-                'meta_value' => (string) $packageId, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
-            ]);
-            if (is_array($orders) && ($orders[0] ?? null) instanceof \WC_Order) {
-                return $orders[0];
-            }
+        if ($packageId <= 0) {
+            return null;
         }
-        // Fallback: the reference sent at creation is the order number.
-        if (ctype_digit($orderReference)) {
-            $order = wc_get_order((int) $orderReference);
-            if ($order instanceof \WC_Order && (int) $order->get_meta(OrderMeta::SHIPMENT_ID) === $packageId) {
-                return $order;
-            }
-        }
+        $orders = wc_get_orders([
+            'limit' => 1,
+            'meta_key' => OrderMeta::SHIPMENT_ID, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+            'meta_value' => (string) $packageId, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+        ]);
 
-        return null;
+        return is_array($orders) && ($orders[0] ?? null) instanceof \WC_Order ? $orders[0] : null;
     }
 }
