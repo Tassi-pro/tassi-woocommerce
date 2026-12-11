@@ -231,19 +231,23 @@ final class PickupPointField
     }
 
     /**
-     * GET /countries is not part of the public API reference yet: it is the only way
-     * to get the country ids that pickup point creation requires.
+     * Countries from GET /countries, named in the admin's language: pickup point creation needs their ids.
      *
      * @return list<array{id:int,code:string,name:string}>
      */
     private function countries(): array
     {
-        $key = $this->settings->cacheKey('countries');
+        $language = PickupPoints::countryLanguage(function_exists('determine_locale') ? determine_locale() : get_locale());
+        $key = $this->settings->cacheKey('countries_' . $language);
         $cached = get_transient($key);
         if (is_array($cached)) {
             return $cached;
         }
-        $countries = PickupPoints::parseCountries(Plugin::instance()->client()->request('GET', '/countries'));
+        $client = Plugin::instance()->client();
+        $countries = PickupPoints::fetchCountries(
+            static fn (array $query): array => $client->request('GET', '/countries', $query),
+            $language,
+        );
         set_transient($key, $countries, DAY_IN_SECONDS);
 
         return $countries;
