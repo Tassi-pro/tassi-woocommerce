@@ -46,7 +46,7 @@ class TassiShippingMethod extends \WC_Shipping_Method
                 'type' => 'price',
                 'default' => '',
                 'placeholder' => __('Empty = no fallback rate', 'tassi-woocommerce'),
-                'description' => __('Offered when Tassi does not answer in time. Leave empty to hide Tassi in that case.', 'tassi-woocommerce'),
+                'description' => __('Offered when Tassi cannot be reached or returns an error. Orders paid at this rate wait for your confirmation (order action). Leave empty to hide Tassi in that case.', 'tassi-woocommerce'),
                 'desc_tip' => true,
             ],
             'fallback_option' => [

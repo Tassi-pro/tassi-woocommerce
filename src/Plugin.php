@@ -121,7 +121,6 @@ final class Plugin
         );
     }
 
-    /** Appended to the tassi-php User-Agent: "tassi-php/0.1.3 PHP/8.3 tassi-woocommerce/0.1.0 WordPress/…". */
     public function userAgentSuffix(): string
     {
         $wc = defined('WC_VERSION') ? constant('WC_VERSION') : '?';
