@@ -1,0 +1,66 @@
+{
+    "name": "tassi/tassi-woocommerce",
+    "description": "WooCommerce plugin for the Tassi logistics API",
+    "type": "wordpress-plugin",
+    "license": "MIT",
+    "require": {
+        "php": ">=8.1",
+        "nyholm/psr7": "^1.8",
+        "psr/http-client": "^1.0",
+        "tassi/tassi-php": "^0.1.3"
+    },
+    "require-dev": {
+        "brianhenryie/strauss": "^0.32.0",
+        "phpunit/phpunit": "^10.5",
+        "symfony/http-client": "^6.4 || ^7.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Tassi\\WooCommerce\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Tassi\\WooCommerce\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": "phpunit --testsuite unit",
+        "test:integration": "phpunit --testsuite integration",
+        "i18n": [
+            "@php bin/i18n.php pot",
+            "@php bin/i18n.php check",
+            "@php bin/i18n.php mo"
+        ],
+        "build": "bash bin/build.sh"
+    },
+    "extra": {
+        "strauss": {
+            "target_directory": "vendor-prefixed",
+            "namespace_prefix": "TassiWC\\Vendor\\",
+            "classmap_prefix": "TassiWC_Vendor_",
+            "constant_prefix": "TASSI_WC_VENDOR_",
+            "packages": [
+                "tassi/tassi-php",
+                "nyholm/psr7",
+                "php-http/discovery",
+                "psr/http-client",
+                "psr/http-factory",
+                "psr/http-message"
+            ],
+            "update_call_sites": false,
+            "delete_vendor_packages": true
+        }
+    },
+    "config": {
+        "optimize-autoloader": true,
+        "sort-packages": true,
+        "allow-plugins": {
+            "php-http/discovery": false
+        },
+        "platform": {
+            "php": "8.1.0"
+        }
+    },
+    "prefer-stable": true
+}
