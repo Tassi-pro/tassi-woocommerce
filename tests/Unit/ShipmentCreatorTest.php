@@ -67,7 +67,7 @@ final class ShipmentCreatorTest extends TestCase
             ['option_type' => 'express', 'cost' => '20.00', 'route' => ['id' => 661]],
             ['option_type' => 'standard', 'cost' => '14.50', 'route' => ['id' => 662]],
         ]));
-        Wp::respond(200, ['message' => 'ok']);
+        Wp::respond(200, ['message' => 'ok', 'breakdown' => ['total_charged' => '15.95']]);
 
         (new ShipmentCreator())->run(42);
 
@@ -77,8 +77,8 @@ final class ShipmentCreatorTest extends TestCase
         $this->assertSame(OrderMeta::STATUS_CONFIRMED, $order->get_meta(OrderMeta::STATUS));
         $notes = implode("\n", $order->notes);
         $this->assertStringContainsString('"Economy" option paid by the customer is no longer offered', $notes);
-        $this->assertStringContainsString('"Standard", at €14.50 (the customer paid €12.63)', $notes);
-        $this->assertStringContainsString('(Standard option, €14.50)', $notes);
+        $this->assertStringContainsString('"Standard", with a carrier cost of €14.50 before the Tassi commission (the customer paid €12.63)', $notes);
+        $this->assertStringContainsString('(Standard option, €15.95 charged to your Tassi wallet)', $notes);
     }
 
     public function testShipmentWithNoOptionLeftIsCancelled(): void
@@ -106,14 +106,14 @@ final class ShipmentCreatorTest extends TestCase
 
         $this->assertSame(['POST /shipments'], Wp::calls());
         $this->assertSame(OrderMeta::STATUS_NEEDS_ACTION, $order->get_meta(OrderMeta::STATUS));
-        $this->assertStringContainsString('"Standard" option is €14.50 and the customer paid €9.00', end($order->notes));
+        $this->assertStringContainsString('"Standard" option is €14.50 before the Tassi commission, and the customer paid €9.00', end($order->notes));
 
         $creator->onManualAction($order);
-        Wp::respond(200, ['message' => 'ok']);
+        Wp::respond(200, ['message' => 'ok', 'breakdown' => ['total_charged' => '15.95']]);
         $creator->run(42);
 
         $this->assertSame(['POST /shipments', 'POST /shipments/confirm'], Wp::calls());
-        $this->assertStringContainsString('(Standard option, €14.50)', end($order->notes));
+        $this->assertStringContainsString('(Standard option, €15.95 charged to your Tassi wallet)', end($order->notes));
     }
 
     public function testManualRetryCancelsTheOrphanLeftByAFailedCancellation(): void

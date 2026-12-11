@@ -365,63 +365,63 @@ msgstr ""
 msgid "Tassi could not locate the address \"%1$s\": the shipment was created with the city (%2$s), and the address is passed to the carrier as a landmark."
 msgstr ""
 
-#. translators: 1: delivery option, 2: price Tassi will charge, 3: price paid by the customer
-#: src/Order/ShipmentCreator.php:195
+#. translators: 1: delivery option, 2: carrier cost, 3: price paid by the customer
+#: src/Order/ShipmentCreator.php:192
 #, php-format
-msgid "Tassi: the customer paid the fallback rate (Tassi did not answer at checkout). The shipment is created but not confirmed. Tassi's price for the \"%1$s\" option is €%2$s and the customer paid €%3$s: if you accept it, use the \"Tassi: create or retry the shipment\" action."
+msgid "Tassi: the customer paid the fallback rate (Tassi did not answer at checkout). The shipment is created but not confirmed. The carrier cost of the \"%1$s\" option is €%2$s before the Tassi commission, and the customer paid €%3$s: if you accept it, use the \"Tassi: create or retry the shipment\" action."
 msgstr ""
 
-#. translators: 1: delivery option, 2: price, 3: tracking number
-#: src/Order/ShipmentCreator.php:210
+#. translators: 1: delivery option, 2: amount charged to the Tassi wallet, 3: tracking number
+#: src/Order/ShipmentCreator.php:207
 #, php-format
-msgid "Tassi: shipment confirmed (%1$s option, €%2$s). Tracking number: %3$s."
+msgid "Tassi: shipment confirmed (%1$s option, €%2$s charged to your Tassi wallet). Tracking number: %3$s."
 msgstr ""
 
-#: src/Order/ShipmentCreator.php:225
+#: src/Order/ShipmentCreator.php:222
 msgid "API key refused (401). Check the key in the Tassi settings."
 msgstr ""
 
 #. translators: %s: message from Tassi
-#: src/Order/ShipmentCreator.php:227
+#: src/Order/ShipmentCreator.php:224
 #, php-format
 msgid "refused by Tassi (422): %s."
 msgstr ""
 
 #. translators: 1: HTTP status, 2: message from Tassi
-#: src/Order/ShipmentCreator.php:229
+#: src/Order/ShipmentCreator.php:226
 #, php-format
 msgid "error %1$d: %2$s."
 msgstr ""
 
-#. translators: 1: option paid by the customer, 2: option used instead, 3: price of the option used, 4: price paid by the customer
-#: src/Order/ShipmentCreator.php:241
+#. translators: 1: option paid by the customer, 2: option used instead, 3: its carrier cost, 4: price paid by the customer
+#: src/Order/ShipmentCreator.php:238
 #, php-format
-msgid "Tassi: the \"%1$s\" option paid by the customer is no longer offered. The shipment will use the cheapest option still offered, \"%2$s\", at €%3$s (the customer paid €%4$s)."
+msgid "Tassi: the \"%1$s\" option paid by the customer is no longer offered. The shipment uses the cheapest option still offered, \"%2$s\", with a carrier cost of €%3$s before the Tassi commission (the customer paid €%4$s)."
 msgstr ""
 
 #. translators: 1: delivery option, 2: shipment number
-#: src/Order/ShipmentCreator.php:260
+#: src/Order/ShipmentCreator.php:257
 #, php-format
 msgid "Tassi: no delivery option is offered any more for this order (the customer paid \"%1$s\"). Nothing was confirmed and shipment %2$d was cancelled. Handle this shipment from the Tassi dashboard."
 msgstr ""
 
 #. translators: 1: delivery option, 2: shipment number, 3: error
-#: src/Order/ShipmentCreator.php:268
+#: src/Order/ShipmentCreator.php:265
 #, php-format
 msgid "Tassi: no delivery option is offered any more for this order (the customer paid \"%1$s\"). Nothing was confirmed. Shipment %2$d could not be cancelled yet (%3$s): it will be cancelled before the next attempt. Handle this shipment from the Tassi dashboard."
 msgstr ""
 
 #. translators: %s: error
-#: src/Order/ShipmentCreator.php:332
+#: src/Order/ShipmentCreator.php:329
 #, php-format
 msgid "Tassi is not answering (%s). Try again later with the \"Tassi: create or retry the shipment\" action."
 msgstr ""
 
-#: src/Order/ShipmentCreator.php:346
+#: src/Order/ShipmentCreator.php:343
 msgid "Tassi: shipment not created: "
 msgstr ""
 
-#: src/Order/ShipmentCreator.php:352
+#: src/Order/ShipmentCreator.php:349
 msgid "Fix it, then use the \"Tassi: create or retry the shipment\" action."
 msgstr ""
 
