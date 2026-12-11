@@ -38,7 +38,7 @@ final class WebhookController
     public function register(): void
     {
         add_action('rest_api_init', [$this, 'registerRoute']);
-        add_action(self::PROCESS_HOOK, [$this, 'process'], 10, 1);
+        add_action(self::PROCESS_HOOK, [$this, 'process']);
     }
 
     public function registerRoute(): void
@@ -91,12 +91,11 @@ final class WebhookController
         try {
             $actionId = as_enqueue_async_action(self::PROCESS_HOOK, [[
                 'event_id' => $eventId,
-                'type' => $type,
                 'package_id' => (int) ($object['id'] ?? 0),
                 'status' => (string) ($object['status'] ?? substr($type, strlen('package.'))),
                 'updated_at' => (string) ($object['updated_at'] ?? $event['created_at'] ?? ''),
-                'event' => is_array($object['last_tracking_event'] ?? null) ? $object['last_tracking_event'] : null,
-            ]], 'tassi');
+                'location' => is_string($object['last_tracking_event']['location'] ?? null) ? $object['last_tracking_event']['location'] : '',
+            ]], Plugin::AS_GROUP);
         } catch (\Throwable $e) {
             $plugin->log('error', sprintf('Webhook %s not queued: %s', $eventId, $e->getMessage()));
             $actionId = 0;
@@ -111,7 +110,7 @@ final class WebhookController
     }
 
     /**
-     * @param array{event_id:string,type:string,package_id:int,status:string,updated_at:string,event:array<string,mixed>|null} $data
+     * @param array{event_id:string,package_id:int,status:string,updated_at:string,location:string} $data
      */
     public function process(array $data): void
     {
@@ -121,8 +120,7 @@ final class WebhookController
 
             return;
         }
-        $location = is_array($data['event']) && is_string($data['event']['location'] ?? null) ? $data['event']['location'] : '';
-        PackageStatusUpdater::apply($order, $data['status'], $data['updated_at'], $location);
+        PackageStatusUpdater::apply($order, $data['status'], $data['updated_at'], $data['location']);
     }
 
     private static function findOrder(int $packageId): ?\WC_Order

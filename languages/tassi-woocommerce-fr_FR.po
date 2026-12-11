@@ -235,10 +235,6 @@ msgstr "Pays du point de collecte"
 msgid "Any delivery to another country is international: every product then needs an HS code."
 msgstr "Toute livraison vers un autre pays est internationale : le code SH devient obligatoire sur chaque produit."
 
-#: src/Admin/SettingsPage.php:110
-msgid "Network timeout (s)"
-msgstr "Délai d'attente réseau (s)"
-
 #: src/Admin/SettingsPage.php:118
 msgid "Webhooks (automatic tracking)"
 msgstr "Webhooks (suivi automatique)"

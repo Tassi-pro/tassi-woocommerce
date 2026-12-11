@@ -28,16 +28,15 @@ use Tassi\WooCommerce\Support\ApiErrors;
 final class ShipmentCreator
 {
     public const HOOK = 'tassi_wc_create_shipment';
-    public const GROUP = 'tassi';
     public const ORDER_ACTION = 'tassi_create_shipment';
     private const MAX_RETRIES = 3;
     private const RETRY_DELAY = 5 * MINUTE_IN_SECONDS;
 
     public function register(): void
     {
-        add_action('woocommerce_order_status_processing', [$this, 'onOrderPaid'], 10, 1);
-        add_action('woocommerce_order_status_completed', [$this, 'onOrderPaid'], 10, 1);
-        add_action(self::HOOK, [$this, 'run'], 10, 1);
+        add_action('woocommerce_order_status_processing', [$this, 'onOrderPaid']);
+        add_action('woocommerce_order_status_completed', [$this, 'onOrderPaid']);
+        add_action(self::HOOK, [$this, 'run']);
         add_filter('woocommerce_order_actions', [$this, 'addOrderAction'], 10, 2);
         add_action('woocommerce_order_action_' . self::ORDER_ACTION, [$this, 'onManualAction']);
         add_filter('woocommerce_hidden_order_itemmeta', [$this, 'hideItemMeta']);
@@ -51,7 +50,7 @@ final class ShipmentCreator
      */
     public function hideItemMeta(array $keys): array
     {
-        return array_merge($keys, ['_tassi_option_type', '_tassi_quoted_price', '_tassi_international', '_tassi_fallback']);
+        return array_merge($keys, [OrderMeta::ITEM_OPTION_TYPE, OrderMeta::ITEM_QUOTED_PRICE, OrderMeta::ITEM_INTERNATIONAL, OrderMeta::ITEM_FALLBACK]);
     }
 
     /** @param int|string $orderId */
@@ -118,8 +117,8 @@ final class ShipmentCreator
             return;
         }
 
-        $optionType = (string) $shippingItem->get_meta('_tassi_option_type');
-        $international = $shippingItem->get_meta('_tassi_international') === 'yes'
+        $optionType = (string) $shippingItem->get_meta(OrderMeta::ITEM_OPTION_TYPE);
+        $international = $shippingItem->get_meta(OrderMeta::ITEM_INTERNATIONAL) === 'yes'
             || strtoupper($order->get_shipping_country()) !== $settings->originCountry();
         $attempt = max(1, (int) $order->get_meta(OrderMeta::ATTEMPT));
         $site = home_url();
@@ -184,7 +183,7 @@ final class ShipmentCreator
             }
 
             // 2. A fallback rate was not priced by Tassi: the merchant checks the real price first.
-            if ($shippingItem->get_meta('_tassi_fallback') === 'yes' && $order->get_meta(OrderMeta::ATTEMPT) === '') {
+            if ($shippingItem->get_meta(OrderMeta::ITEM_FALLBACK) === 'yes' && $order->get_meta(OrderMeta::ATTEMPT) === '') {
                 $order->update_meta_data(OrderMeta::STATUS, OrderMeta::STATUS_NEEDS_ACTION);
                 $order->save();
                 $order->add_order_note(sprintf(
@@ -309,14 +308,14 @@ final class ShipmentCreator
     private function enqueue(\WC_Order $order, bool $force = false): void
     {
         $args = ['order_id' => $order->get_id()];
-        if (!$force && as_has_scheduled_action(self::HOOK, $args, self::GROUP)) {
+        if (!$force && as_has_scheduled_action(self::HOOK, $args, Plugin::AS_GROUP)) {
             return;
         }
         if ($order->get_meta(OrderMeta::STATUS) === '') {
             $order->update_meta_data(OrderMeta::STATUS, OrderMeta::STATUS_PENDING);
             $order->save();
         }
-        as_enqueue_async_action(self::HOOK, $args, self::GROUP);
+        as_enqueue_async_action(self::HOOK, $args, Plugin::AS_GROUP);
     }
 
     private function retryLater(\WC_Order $order, string $reason): void
@@ -332,8 +331,8 @@ final class ShipmentCreator
         }
         $order->save();
         // Same attempt = same Idempotency-Key: if the first call went through, Tassi replays its response.
-        as_schedule_single_action(time() + self::RETRY_DELAY * $retries, self::HOOK, ['order_id' => $order->get_id()], self::GROUP);
-        Plugin::instance()->log('warning', sprintf('Order %d: retry %d/%d in %d min (%s).', $order->get_id(), $retries, self::MAX_RETRIES, $retries * 5, $reason));
+        as_schedule_single_action(time() + self::RETRY_DELAY * $retries, self::HOOK, ['order_id' => $order->get_id()], Plugin::AS_GROUP);
+        Plugin::instance()->log('warning', sprintf('Order %d: retry %d/%d in %d min (%s).', $order->get_id(), $retries, self::MAX_RETRIES, intdiv(self::RETRY_DELAY * $retries, MINUTE_IN_SECONDS), $reason));
     }
 
     private function fail(\WC_Order $order, string $message): void

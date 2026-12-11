@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tassi\WooCommerce\Order;
 
 use Tassi\Exception\TassiException;
+use Tassi\PackageStatus;
 use Tassi\WooCommerce\Plugin;
 use Tassi\WooCommerce\Support\ApiErrors;
 
@@ -20,8 +21,8 @@ final class ShipmentCanceller
 
     public function register(): void
     {
-        add_action('woocommerce_order_status_cancelled', [$this, 'onOrderCancelled'], 10, 1);
-        add_action(self::HOOK, [$this, 'run'], 10, 1);
+        add_action('woocommerce_order_status_cancelled', [$this, 'onOrderCancelled']);
+        add_action(self::HOOK, [$this, 'run']);
     }
 
     /** @param int|string $orderId */
@@ -32,12 +33,12 @@ final class ShipmentCanceller
             return; // No shipment at Tassi: ShipmentCreator will not create one for a cancelled order.
         }
         if (!in_array($order->get_meta(OrderMeta::STATUS), [OrderMeta::STATUS_CREATED, OrderMeta::STATUS_CONFIRMED, OrderMeta::STATUS_NEEDS_ACTION], true)
-            || in_array($order->get_meta(OrderMeta::PACKAGE_STATUS), PackageStatusUpdater::FINAL, true)) {
+            || in_array($order->get_meta(OrderMeta::PACKAGE_STATUS), PackageStatus::FINAL, true)) {
             return;
         }
         $args = ['order_id' => $order->get_id()];
-        if (!as_has_scheduled_action(self::HOOK, $args, 'tassi')) {
-            as_enqueue_async_action(self::HOOK, $args, 'tassi');
+        if (!as_has_scheduled_action(self::HOOK, $args, Plugin::AS_GROUP)) {
+            as_enqueue_async_action(self::HOOK, $args, Plugin::AS_GROUP);
         }
     }
 
@@ -89,6 +90,6 @@ final class ShipmentCanceller
             return;
         }
         // Same Idempotency-Key: a cancellation that went through is replayed, not repeated.
-        as_schedule_single_action(time() + 5 * MINUTE_IN_SECONDS * $retries, self::HOOK, ['order_id' => $order->get_id()], 'tassi');
+        as_schedule_single_action(time() + 5 * MINUTE_IN_SECONDS * $retries, self::HOOK, ['order_id' => $order->get_id()], Plugin::AS_GROUP);
     }
 }

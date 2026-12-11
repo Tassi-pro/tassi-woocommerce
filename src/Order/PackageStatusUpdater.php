@@ -22,8 +22,6 @@ final class PackageStatusUpdater
         PackageStatus::EXCEPTION,
         PackageStatus::DELIVERY_ATTEMPTED,
     ];
-    /** Nothing will change any more: the sync stops reading these packages. */
-    public const FINAL = PackageStatus::FINAL;
 
     /**
      * @return bool true when the order was changed.

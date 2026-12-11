@@ -51,7 +51,7 @@ final class RateQuoter
         } catch (UnprocessableEntityException $e) {
             // "No route available" or destination not found: Tassi does not serve this address.
             set_transient($cacheKey, [], self::NO_ROUTE_TTL);
-            $where = trim(($payload['destination']['city'] ?? '') . ', ' . ($payload['destination']['country_code'] ?? ''), ', ');
+            $where = trim($payload['destination']['city'] . ', ' . $payload['destination']['country_code'], ', ');
             Plugin::instance()->logOnce('no-route', [$where], static fn (string $place): string => sprintf(
                 'Tassi does not serve %s (%s): Tassi shipping is not offered there.',
                 $place,

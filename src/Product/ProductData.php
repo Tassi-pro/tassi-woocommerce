@@ -30,9 +30,7 @@ final class ProductData
             ? (string) $product->get_customs_commodity_code()
             : (string) self::inheritedMeta($product, self::META_HS_CODE);
 
-        $code = self::normalizeHsCode($raw);
-
-        return $code === null || $code === '' ? null : $code;
+        return self::normalizeHsCode($raw) ?: null;
     }
 
     /** Country of origin (ISO alpha-2), or null. */

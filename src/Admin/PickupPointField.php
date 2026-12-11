@@ -256,14 +256,9 @@ final class PickupPointField
     private function countryCode(int $countryId): ?string
     {
         try {
-            foreach ($this->countries() as $country) {
-                if ($country['id'] === $countryId) {
-                    return $country['code'];
-                }
-            }
+            return array_column($this->countries(), 'code', 'id')[$countryId] ?? null;
         } catch (TassiException) {
+            return null;
         }
-
-        return null;
     }
 }

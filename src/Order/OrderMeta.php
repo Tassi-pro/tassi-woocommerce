@@ -24,6 +24,12 @@ final class OrderMeta
     /** Automatic retries after a network failure, a 5xx, a 429 or an idempotency conflict. */
     public const RETRIES = '_tassi_retries';
 
+    /** Metadata of the Tassi shipping item of an order, set when the rate is added to the cart. */
+    public const ITEM_OPTION_TYPE = '_tassi_option_type';
+    public const ITEM_QUOTED_PRICE = '_tassi_quoted_price';
+    public const ITEM_INTERNATIONAL = '_tassi_international';
+    public const ITEM_FALLBACK = '_tassi_fallback';
+
     /** Package status on the carrier side (received by webhook), and the date of that state. */
     public const PACKAGE_STATUS = '_tassi_package_status';
     public const PACKAGE_UPDATED_AT = '_tassi_package_updated_at';
