@@ -11,6 +11,7 @@ use Tassi\Exception\NotFoundException;
 use Tassi\Exception\TassiException;
 use Tassi\Exception\UnprocessableEntityException;
 use Tassi\PackageStatus;
+use Tassi\Service\Shipments;
 use Tassi\TassiClient;
 use Tassi\WooCommerce\Plugin;
 use Tassi\WooCommerce\Shipping\TassiShippingMethod;
@@ -158,16 +159,28 @@ final class ShipmentCreator
                 $order->update_meta_data(OrderMeta::SHIPMENT_ID, (string) $shipmentId);
                 $order->update_meta_data(OrderMeta::SHIPMENT_ATTEMPT, (string) $attempt);
                 $order->update_meta_data(OrderMeta::TRACKING_NUMBER, (string) ($created['shipment']['tracking_number'] ?? ''));
-                $order->update_meta_data(OrderMeta::OPTION_TYPE, $optionType);
 
                 $routeId = ShipmentPayload::routeId($created, $optionType);
+                $price = (string) $shippingItem->get_meta('_tassi_quoted_price');
                 if ($routeId === null) {
-                    $order->update_meta_data(OrderMeta::STATUS, OrderMeta::STATUS_NEEDS_ACTION);
-                    $order->save();
-                    $this->onOptionNoLongerOffered($client, $order, $shipmentId, $optionType);
+                    // The paid option is gone and the merchant cannot change it: ship with the cheapest one left.
+                    $option = ShipmentPayload::cheapestOption($created);
+                    if ($option === null) {
+                        $order->update_meta_data(OrderMeta::STATUS, OrderMeta::STATUS_NEEDS_ACTION);
+                        $order->save();
+                        $this->onNoOptionOffered($client, $order, $shipmentId, $optionType);
 
-                    return;
+                        return;
+                    }
+                    $routeId = (int) $option['route']['id'];
+                    $this->noteOptionReplaced($order, $optionType, $option, (string) $shippingItem->get_total());
+                    $optionType = $option['option_type'];
+                    $price = '';
                 }
+                // The quote is what the wallet is charged; a fallback or replaced option only has Tassi's cost.
+                $optionPrice = $price !== '' ? $price : (string) (Shipments::findOption($created, $optionType)['cost'] ?? '');
+                $order->update_meta_data(OrderMeta::OPTION_TYPE, $optionType);
+                $order->update_meta_data(OrderMeta::OPTION_PRICE, $optionPrice);
                 $order->update_meta_data(OrderMeta::ROUTE_ID, (string) $routeId);
                 $order->update_meta_data(OrderMeta::STATUS, OrderMeta::STATUS_CREATED);
                 $order->save();
@@ -177,7 +190,13 @@ final class ShipmentCreator
             if ($shippingItem->get_meta('_tassi_fallback') === 'yes' && $order->get_meta(OrderMeta::ATTEMPT) === '') {
                 $order->update_meta_data(OrderMeta::STATUS, OrderMeta::STATUS_NEEDS_ACTION);
                 $order->save();
-                $order->add_order_note(__('Tassi: the customer paid the fallback rate (Tassi did not answer at checkout). The shipment is created but not confirmed: check the price, then use the "Tassi: create or retry the shipment" action.', 'tassi-woocommerce'));
+                $order->add_order_note(sprintf(
+                    /* translators: 1: delivery option, 2: price Tassi will charge, 3: price paid by the customer */
+                    __('Tassi: the customer paid the fallback rate (Tassi did not answer at checkout). The shipment is created but not confirmed. Tassi\'s price for the "%1$s" option is €%2$s and the customer paid €%3$s: if you accept it, use the "Tassi: create or retry the shipment" action.', 'tassi-woocommerce'),
+                    self::optionLabel((string) $order->get_meta(OrderMeta::OPTION_TYPE)),
+                    wc_format_localized_price((string) $order->get_meta(OrderMeta::OPTION_PRICE)),
+                    wc_format_localized_price((string) $shippingItem->get_total()),
+                ));
 
                 return;
             }
@@ -189,8 +208,8 @@ final class ShipmentCreator
             $order->add_order_note(sprintf(
                 /* translators: 1: delivery option, 2: price, 3: tracking number */
                 __('Tassi: shipment confirmed (%1$s option, €%2$s). Tracking number: %3$s.', 'tassi-woocommerce'),
-                $optionType,
-                wc_format_localized_price((string) $shippingItem->get_meta('_tassi_quoted_price')),
+                self::optionLabel((string) $order->get_meta(OrderMeta::OPTION_TYPE)),
+                wc_format_localized_price((string) $order->get_meta(OrderMeta::OPTION_PRICE)),
                 (string) $order->get_meta(OrderMeta::TRACKING_NUMBER),
             ));
         } catch (InvalidParametersException $e) {
@@ -214,31 +233,50 @@ final class ShipmentCreator
         }
     }
 
-    /**
-     * The option paid by the customer is no longer offered: the shipment just created will never
-     * be confirmed. It is cancelled right away, otherwise the merchant's retry would leave it behind.
-     */
-    private function onOptionNoLongerOffered(TassiClient $client, \WC_Order $order, int $shipmentId, string $optionType): void
+    /** @param array<string,mixed> $option The option used instead of the one the customer paid. */
+    private function noteOptionReplaced(\WC_Order $order, string $paidType, array $option, string $paidPrice): void
     {
+        $order->add_order_note(sprintf(
+            /* translators: 1: option paid by the customer, 2: option used instead, 3: price of the option used, 4: price paid by the customer */
+            __('Tassi: the "%1$s" option paid by the customer is no longer offered. The shipment will use the cheapest option still offered, "%2$s", at €%3$s (the customer paid €%4$s).', 'tassi-woocommerce'),
+            self::optionLabel($paidType),
+            self::optionLabel($option['option_type']),
+            wc_format_localized_price((string) ($option['cost'] ?? '')),
+            wc_format_localized_price($paidPrice),
+        ));
+    }
+
+    /**
+     * No delivery option is offered any more: the shipment just created will never be confirmed.
+     * It is cancelled right away, otherwise the merchant's retry would leave it behind.
+     */
+    private function onNoOptionOffered(TassiClient $client, \WC_Order $order, int $shipmentId, string $optionType): void
+    {
+        $label = self::optionLabel($optionType);
         try {
             $this->cancelUnconfirmed($client, $order, $shipmentId);
             $order->add_order_note(sprintf(
                 /* translators: 1: delivery option, 2: shipment number */
-                __('Tassi: the "%1$s" option paid by the customer is no longer offered. Nothing was confirmed and shipment %2$d was cancelled. Choose another option with the customer, then use the "Tassi: create or retry the shipment" action.', 'tassi-woocommerce'),
-                $optionType,
+                __('Tassi: no delivery option is offered any more for this order (the customer paid "%1$s"). Nothing was confirmed and shipment %2$d was cancelled. Handle this shipment from the Tassi dashboard.', 'tassi-woocommerce'),
+                $label,
                 $shipmentId,
             ));
         } catch (TassiException $e) {
             // Kept in SHIPMENT_ID: the next attempt cancels it before creating a new one.
             $order->add_order_note(sprintf(
                 /* translators: 1: delivery option, 2: shipment number, 3: error */
-                __('Tassi: the "%1$s" option paid by the customer is no longer offered. Nothing was confirmed. Shipment %2$d could not be cancelled yet (%3$s): it will be cancelled before the next attempt.', 'tassi-woocommerce'),
-                $optionType,
+                __('Tassi: no delivery option is offered any more for this order (the customer paid "%1$s"). Nothing was confirmed. Shipment %2$d could not be cancelled yet (%3$s): it will be cancelled before the next attempt. Handle this shipment from the Tassi dashboard.', 'tassi-woocommerce'),
+                $label,
                 $shipmentId,
                 ApiErrors::describe($e),
             ));
             Plugin::instance()->log('warning', sprintf('Order %d: unconfirmed shipment %d not cancelled yet: %s', $order->get_id(), $shipmentId, ApiErrors::describe($e)));
         }
+    }
+
+    private static function optionLabel(string $optionType): string
+    {
+        return TassiShippingMethod::optionLabels()[$optionType] ?? $optionType;
     }
 
     /**

@@ -129,6 +129,11 @@ class WC_Order_Item_Shipping
     {
         return $this->meta[$key] ?? '';
     }
+
+    public function get_total(): string
+    {
+        return $this->meta['total'] ?? '0';
+    }
 }
 
 class WC_Order

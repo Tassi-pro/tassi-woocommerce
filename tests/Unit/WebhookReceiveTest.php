@@ -58,4 +58,16 @@ final class WebhookReceiveTest extends TestCase
         $this->assertSame(400, (new WebhookController())->receive($request)->get_status());
         $this->assertSame([], Wp::$actions);
     }
+
+    public function testPackageIdIsTheOnlyLookup(): void
+    {
+        $controller = new WebhookController();
+        $data = ['event_id' => 'evt_1', 'type' => 'package.in_transit', 'package_id' => 0, 'status' => 'in_transit', 'updated_at' => '', 'event' => null];
+
+        $controller->process($data);
+        $this->assertSame([], Wp::$orderQueries, 'No package id: no order is guessed.');
+
+        $controller->process(['package_id' => 501] + $data);
+        $this->assertSame(501, (int) Wp::$orderQueries[0]['meta_value']);
+    }
 }

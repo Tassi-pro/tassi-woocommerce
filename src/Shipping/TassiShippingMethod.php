@@ -104,7 +104,7 @@ class TassiShippingMethod extends \WC_Shipping_Method
             $missing = self::productNames($contents, static fn (\WC_Product $p): bool => ProductData::hsCode($p) === null);
             if ($missing !== []) {
                 $plugin->logOnce('no-hs-' . $country, $missing, static fn (string $names): string => sprintf(
-                    'International shipping to %s hidden: no HS code for %s. Set the "Commodity code" (Shipping › Customs tab of the product).',
+                    'International shipping to %s hidden: no HS code for %s. Set the "HS code" (Shipping tab of the product) or, in WooCommerce 11.3+, the "Commodity code" (Customs).',
                     $country,
                     $names,
                 ));
@@ -123,7 +123,7 @@ class TassiShippingMethod extends \WC_Shipping_Method
                 'postcode' => (string) ($package['destination']['postcode'] ?? ''),
             ], PackageWeight::roundUp($weight));
         } catch (TassiException $e) {
-            $plugin->log('error', 'POST /rates: ' . ApiErrors::describe($e));
+            $plugin->logOnce('rates-' . $e::class, [], static fn (): string => 'POST /rates: ' . ApiErrors::describe($e), 'error');
             $this->addFallbackRate($package);
 
             return;

@@ -44,8 +44,15 @@ final class PackageSync
             'orderby' => 'date',
             'order' => 'ASC',
             'date_created' => '>' . (time() - self::MAX_AGE_DAYS * DAY_IN_SECONDS),
-            'meta_key' => OrderMeta::STATUS, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
-            'meta_value' => OrderMeta::STATUS_CONFIRMED, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+            // Packages in a final status are left out, otherwise they would fill the batch for ever.
+            'meta_query' => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+                ['key' => OrderMeta::STATUS, 'value' => OrderMeta::STATUS_CONFIRMED],
+                [
+                    'relation' => 'OR',
+                    ['key' => OrderMeta::PACKAGE_STATUS, 'compare' => 'NOT EXISTS'],
+                    ['key' => OrderMeta::PACKAGE_STATUS, 'value' => PackageStatusUpdater::FINAL, 'compare' => 'NOT IN'],
+                ],
+            ],
         ]);
         if (!is_array($orders)) {
             return;
@@ -61,7 +68,7 @@ final class PackageSync
         $updated = 0;
         foreach ($orders as $order) {
             $shipmentId = (int) $order->get_meta(OrderMeta::SHIPMENT_ID);
-            if ($shipmentId === 0 || in_array($order->get_meta(OrderMeta::PACKAGE_STATUS), PackageStatusUpdater::FINAL, true)) {
+            if ($shipmentId === 0) {
                 continue;
             }
             try {
