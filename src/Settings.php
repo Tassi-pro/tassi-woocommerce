@@ -78,7 +78,7 @@ final class Settings
 
     public function apiKeyFromConstant(): bool
     {
-        return defined('TASSI_API_KEY');
+        return defined('TASSI_API_KEY') && is_string(constant('TASSI_API_KEY')) && constant('TASSI_API_KEY') !== '';
     }
 
     /** Webhook signing secret (whsec_…), stored encrypted. */

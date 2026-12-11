@@ -61,7 +61,7 @@ final class ShipmentPayload
             $hsCode = ProductData::hsCode($product);
             if ($international && $hsCode === null) {
                 /* translators: %s: product name */
-                $problems[] = sprintf(__('the product "%s" has no HS code (Commodity code), required for international shipping.', 'tassi-woocommerce'), $product->get_name());
+                $problems[] = sprintf(__('the product "%s" has no HS code (product Shipping tab) or Commodity code (WooCommerce 11.3+), required for international shipping.', 'tassi-woocommerce'), $product->get_name());
             }
 
             $line = [
@@ -185,6 +185,23 @@ final class ShipmentPayload
         $routeId = Shipments::findOption($response, $optionType)['route']['id'] ?? null;
 
         return is_numeric($routeId) ? (int) $routeId : null;
+    }
+
+    /**
+     * The cheapest delivery option that has a route, in the POST /shipments response.
+     *
+     * @param array<mixed> $response
+     * @return array<string,mixed>|null
+     */
+    public static function cheapestOption(array $response): ?array
+    {
+        $options = array_filter(
+            (array) ($response['delivery_options'] ?? []),
+            static fn (mixed $o): bool => is_array($o) && is_string($o['option_type'] ?? null) && is_numeric($o['route']['id'] ?? null),
+        );
+        usort($options, static fn (array $a, array $b): int => (float) ($a['cost'] ?? INF) <=> (float) ($b['cost'] ?? INF));
+
+        return $options[0] ?? null;
     }
 
     /**

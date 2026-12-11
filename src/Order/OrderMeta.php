@@ -13,6 +13,8 @@ final class OrderMeta
     public const TRACKING_NUMBER = '_tassi_tracking_number';
     public const ROUTE_ID = '_tassi_route_id';
     public const OPTION_TYPE = '_tassi_option_type';
+    /** Carrier cost of the chosen option, in euros, before the Tassi commission. */
+    public const CARRIER_COST = '_tassi_carrier_cost';
     /** Attempt that created SHIPMENT_ID: a shipment left without a route by an earlier attempt is an orphan. */
     public const SHIPMENT_ATTEMPT = '_tassi_shipment_attempt';
     /** pending | created | confirmed | needs_action | error | cancelled */

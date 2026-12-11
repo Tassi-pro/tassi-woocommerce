@@ -109,6 +109,13 @@ function wc_get_order(mixed $id): \WC_Order|false
     return Wp::$orders[(int) $id] ?? false;
 }
 
+function wc_get_orders(array $args): array
+{
+    Wp::$orderQueries[] = $args;
+
+    return Wp::$queryResult;
+}
+
 function wc_format_localized_price(string $price): string
 {
     return $price;

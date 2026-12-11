@@ -16,7 +16,7 @@ then **Plugins › Add New › Upload Plugin**. The zip contains its dependencie
 2. In the same page, click **Declare this address at Tassi** so package statuses arrive by webhook
    (the shop needs a public HTTPS address).
 3. **WooCommerce › Settings › Shipping › Zones**: add the **Tassi** method to your zones.
-4. Products need a weight. International shipping also needs an HS code ("Commodity code" in the Customs section).
+4. Products need a weight. International shipping also needs an HS code ("HS code" in the product Shipping tab, or "Commodity code" in WooCommerce 11.3+).
 5. Make the phone number required at checkout: Tassi needs it.
 
 Switching between sandbox and production clears the pickup point and the webhook: set them again.

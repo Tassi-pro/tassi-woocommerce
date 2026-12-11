@@ -25,6 +25,10 @@ final class Wp
     /** @var array<int,\WC_Order> */
     public static array $orders = [];
     public static bool $enqueueFails = false;
+    /** @var list<array<string,mixed>> Arguments of each wc_get_orders() call. */
+    public static array $orderQueries = [];
+    /** @var list<\WC_Order> Answer of wc_get_orders(). */
+    public static array $queryResult = [];
 
     public static function reset(): void
     {
@@ -36,6 +40,8 @@ final class Wp
         self::$logs = [];
         self::$orders = [];
         self::$enqueueFails = false;
+        self::$orderQueries = [];
+        self::$queryResult = [];
     }
 
     /** @param array<mixed> $body */
