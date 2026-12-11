@@ -27,17 +27,10 @@ final class WebhookExampleTest extends TestCase
         Webhook::constructEvent($body . ' ', $header, 'whsec_test', now: 1794407525);
     }
 
-    /**
-     * Official example: https://docs.tassi.pro/fr/webhooks/signatures
-     * Copy the body as is, on a single line without a trailing newline,
-     * into tests/fixtures/webhook-signature-example.json.
-     */
+    /** Official example: https://docs.tassi.pro/fr/webhooks/signatures */
     public function testOfficialDocumentationExample(): void
     {
         $file = __DIR__ . '/../fixtures/webhook-signature-example.json';
-        if (!is_file($file)) {
-            $this->markTestSkipped('Copy the body of the documentation example into tests/fixtures/webhook-signature-example.json');
-        }
         $body = (string) file_get_contents($file);
         $header = 't=1794407525,v1=689412a880a8aaacdc601e0ee77bdb8cbc3500c6491489d6c085dc9a86c90b2c';
         $secret = 'whsec_5b0d6c0f2a7e4e1c9d8b3a2f6e7c1d0a9b8c7d6e5f4a3b2c';

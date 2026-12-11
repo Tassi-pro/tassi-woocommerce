@@ -22,7 +22,7 @@ and answers the tassi-php HTTP requests from a queue (`Wp::respond()`).
 Integration tests run the real flow against the **sandbox** (holds about €11 of test money, then cancels):
 
 ```bash
-TASSI_API_KEY=tassi_sec_... TASSI_PICKUP_POINT_ID=112 composer test:integration
+TASSI_API_KEY=tassi_sec_... TASSI_PICKUP_POINT_ID=<sandbox pickup point id> composer test:integration
 ```
 
 Never run them with a production key.
@@ -45,4 +45,4 @@ composer build   # build/tassi-woocommerce-<version>.zip
 
 The zip holds production dependencies only, prefixed with [Strauss](https://github.com/BrianHenryIE/strauss)
 (`TassiWC\Vendor\`), so other plugins bundling the same libraries cannot conflict. CI builds it on every push.
-Bump `Version` and `TASSI_WC_VERSION` in `tassi-woocommerce.php` before tagging.
+Bump `Version` and `TASSI_WC_VERSION` in `tassi-woocommerce.php` and update `CHANGELOG.md`, then tag and attach the built zip to the GitHub release.

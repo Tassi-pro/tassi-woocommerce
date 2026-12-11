@@ -230,7 +230,7 @@ msgid "Pickup point country"
 msgstr ""
 
 #: src/Admin/SettingsPage.php:104
-msgid "Any delivery to another country is international: every product then needs an HS code."
+msgid "Any delivery to another country is international: every product then needs an HS code. Set automatically when you create the pickup point here; when you pick an existing one, the store country is used."
 msgstr ""
 
 #: src/Admin/SettingsPage.php:111
@@ -612,7 +612,7 @@ msgid "Empty = no fallback rate"
 msgstr ""
 
 #: src/Shipping/TassiShippingMethod.php:49
-msgid "Offered when Tassi does not answer in time. Leave empty to hide Tassi in that case."
+msgid "Offered when Tassi cannot be reached or returns an error. Orders paid at this rate wait for your confirmation (order action). Leave empty to hide Tassi in that case."
 msgstr ""
 
 #: src/Shipping/TassiShippingMethod.php:53
