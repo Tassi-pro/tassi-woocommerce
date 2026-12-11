@@ -65,7 +65,7 @@ msgstr ""
 msgid "Refresh"
 msgstr ""
 
-#: src/Admin/OrderMetaBox.php:100 src/Admin/SettingsPage.php:293
+#: src/Admin/OrderMetaBox.php:100 src/Admin/SettingsPage.php:286
 msgid "Access denied."
 msgstr ""
 
@@ -233,120 +233,116 @@ msgstr ""
 msgid "Any delivery to another country is international: every product then needs an HS code. Set automatically when you create the pickup point here; when you pick an existing one, the store country is used."
 msgstr ""
 
-#: src/Admin/SettingsPage.php:110
-msgid "Network timeout (s)"
-msgstr ""
-
-#: src/Admin/SettingsPage.php:118
+#: src/Admin/SettingsPage.php:111
 msgid "Webhooks (automatic tracking)"
 msgstr ""
 
-#: src/Admin/SettingsPage.php:119
+#: src/Admin/SettingsPage.php:112
 msgid "Tassi notifies the shop whenever a package changes status."
 msgstr ""
 
-#: src/Admin/SettingsPage.php:121
+#: src/Admin/SettingsPage.php:114
 msgid "Address to declare"
 msgstr ""
 
-#: src/Admin/SettingsPage.php:125
+#: src/Admin/SettingsPage.php:118
 msgid "Signing secret"
 msgstr ""
 
-#: src/Admin/SettingsPage.php:164
+#: src/Admin/SettingsPage.php:157
 msgid "Tassi environment changed: choose the pickup point again and declare the webhook address again."
 msgstr ""
 
-#: src/Admin/SettingsPage.php:204
+#: src/Admin/SettingsPage.php:197
 msgid "Set by the TASSI_API_KEY constant in wp-config.php."
 msgstr ""
 
-#: src/Admin/SettingsPage.php:208
+#: src/Admin/SettingsPage.php:201
 msgid "•••••••• (saved)"
 msgstr ""
 
-#: src/Admin/SettingsPage.php:212
+#: src/Admin/SettingsPage.php:205
 msgid "Value saved (encrypted). Leave empty to keep it, or enter a new one to replace it."
 msgstr ""
 
-#: src/Admin/SettingsPage.php:213
+#: src/Admin/SettingsPage.php:206
 msgid "Secret key tassi_sec_… (Tassi dashboard, API keys page)."
 msgstr ""
 
-#: src/Admin/SettingsPage.php:214
+#: src/Admin/SettingsPage.php:207
 msgid "Filled in automatically by the button above, or paste it from the Tassi dashboard."
 msgstr ""
 
-#: src/Admin/SettingsPage.php:238
+#: src/Admin/SettingsPage.php:231
 msgid "API key refused: only a tassi_sec_… secret key is accepted."
 msgstr ""
 
 #. translators: %d: webhook endpoint number
-#: src/Admin/SettingsPage.php:272
+#: src/Admin/SettingsPage.php:265
 #, php-format
 msgid "Endpoint declared at Tassi (#%d)."
 msgstr ""
 
-#: src/Admin/SettingsPage.php:273
+#: src/Admin/SettingsPage.php:266
 msgid "Not declared yet. Tassi requires a public HTTPS address: a local site cannot receive webhooks."
 msgstr ""
 
-#: src/Admin/SettingsPage.php:277
+#: src/Admin/SettingsPage.php:270
 msgid "Update the declaration at Tassi"
 msgstr ""
 
-#: src/Admin/SettingsPage.php:278
+#: src/Admin/SettingsPage.php:271
 msgid "Declare this address at Tassi"
 msgstr ""
 
-#: src/Admin/SettingsPage.php:280
+#: src/Admin/SettingsPage.php:273
 msgid "Send a test"
 msgstr ""
 
-#: src/Admin/SettingsPage.php:331
+#: src/Admin/SettingsPage.php:324
 msgid "Tassi: webhook endpoint declared, secret saved."
 msgstr ""
 
-#: src/Admin/SettingsPage.php:332
+#: src/Admin/SettingsPage.php:325
 msgid "Tassi: the existing webhook endpoint is up to date."
 msgstr ""
 
-#: src/Admin/SettingsPage.php:333
+#: src/Admin/SettingsPage.php:326
 msgid "Tassi: test event sent. Check the \"tassi\" log."
 msgstr ""
 
-#: src/Admin/SettingsPage.php:334
+#: src/Admin/SettingsPage.php:327
 msgid "Tassi: failed — "
 msgstr ""
 
 #. translators: 1: package status, 2: location
-#: src/Order/PackageStatusUpdater.php:57
+#: src/Order/PackageStatusUpdater.php:55
 #, php-format
 msgid "Tassi: package \"%1$s\"%2$s."
 msgstr ""
 
-#: src/Order/PackageStatusUpdater.php:63
+#: src/Order/PackageStatusUpdater.php:61
 msgid "Order completed."
 msgstr ""
 
-#: src/Order/PackageStatusUpdater.php:68
+#: src/Order/PackageStatusUpdater.php:66
 msgid "The merchant may need to act."
 msgstr ""
 
 #. translators: %d: shipment number
-#: src/Order/ShipmentCanceller.php:64
+#: src/Order/ShipmentCanceller.php:65
 #, php-format
 msgid "Tassi: shipment %d cancelled."
 msgstr ""
 
 #. translators: %s: message from Tassi
-#: src/Order/ShipmentCanceller.php:73
+#: src/Order/ShipmentCanceller.php:74
 #, php-format
 msgid "Tassi: cancellation refused (%s). If the package has already left, contact Tassi from the dashboard."
 msgstr ""
 
 #. translators: %s: error
-#: src/Order/ShipmentCanceller.php:87
+#: src/Order/ShipmentCanceller.php:88
 #, php-format
 msgid "Tassi: cancellation not possible for now (%s). Cancel the shipment from the Tassi dashboard."
 msgstr ""
@@ -365,55 +361,63 @@ msgstr ""
 msgid "Tassi could not locate the address \"%1$s\": the shipment was created with the city (%2$s), and the address is passed to the carrier as a landmark."
 msgstr ""
 
-#: src/Order/ShipmentCreator.php:180
-msgid "Tassi: the customer paid the fallback rate (Tassi did not answer at checkout). The shipment is created but not confirmed: check the price, then use the \"Tassi: create or retry the shipment\" action."
-msgstr ""
-
-#. translators: 1: delivery option, 2: price, 3: tracking number
+#. translators: 1: delivery option, 2: carrier cost, 3: price paid by the customer
 #: src/Order/ShipmentCreator.php:191
 #, php-format
-msgid "Tassi: shipment confirmed (%1$s option, €%2$s). Tracking number: %3$s."
+msgid "Tassi: the customer paid the fallback rate (Tassi did not answer at checkout). The shipment is created but not confirmed. The carrier cost of the \"%1$s\" option is €%2$s before the Tassi commission, and the customer paid €%3$s: if you accept it, use the \"Tassi: create or retry the shipment\" action."
 msgstr ""
 
+#. translators: 1: delivery option, 2: amount charged to the Tassi wallet, 3: tracking number
 #: src/Order/ShipmentCreator.php:206
+#, php-format
+msgid "Tassi: shipment confirmed (%1$s option, €%2$s charged to your Tassi wallet). Tracking number: %3$s."
+msgstr ""
+
+#: src/Order/ShipmentCreator.php:221
 msgid "API key refused (401). Check the key in the Tassi settings."
 msgstr ""
 
 #. translators: %s: message from Tassi
-#: src/Order/ShipmentCreator.php:208
+#: src/Order/ShipmentCreator.php:223
 #, php-format
 msgid "refused by Tassi (422): %s."
 msgstr ""
 
 #. translators: 1: HTTP status, 2: message from Tassi
-#: src/Order/ShipmentCreator.php:210
+#: src/Order/ShipmentCreator.php:225
 #, php-format
 msgid "error %1$d: %2$s."
 msgstr ""
 
-#. translators: 1: delivery option, 2: shipment number
-#: src/Order/ShipmentCreator.php:227
+#. translators: 1: option paid by the customer, 2: option used instead, 3: its carrier cost, 4: price paid by the customer
+#: src/Order/ShipmentCreator.php:237
 #, php-format
-msgid "Tassi: the \"%1$s\" option paid by the customer is no longer offered. Nothing was confirmed and shipment %2$d was cancelled. Choose another option with the customer, then use the \"Tassi: create or retry the shipment\" action."
+msgid "Tassi: the \"%1$s\" option paid by the customer is no longer offered. The shipment uses the cheapest option still offered, \"%2$s\", with a carrier cost of €%3$s before the Tassi commission (the customer paid €%4$s)."
+msgstr ""
+
+#. translators: 1: delivery option, 2: shipment number
+#: src/Order/ShipmentCreator.php:256
+#, php-format
+msgid "Tassi: no delivery option is offered any more for this order (the customer paid \"%1$s\"). Nothing was confirmed and shipment %2$d was cancelled. Handle this shipment from the Tassi dashboard."
 msgstr ""
 
 #. translators: 1: delivery option, 2: shipment number, 3: error
-#: src/Order/ShipmentCreator.php:235
+#: src/Order/ShipmentCreator.php:264
 #, php-format
-msgid "Tassi: the \"%1$s\" option paid by the customer is no longer offered. Nothing was confirmed. Shipment %2$d could not be cancelled yet (%3$s): it will be cancelled before the next attempt."
+msgid "Tassi: no delivery option is offered any more for this order (the customer paid \"%1$s\"). Nothing was confirmed. Shipment %2$d could not be cancelled yet (%3$s): it will be cancelled before the next attempt. Handle this shipment from the Tassi dashboard."
 msgstr ""
 
 #. translators: %s: error
-#: src/Order/ShipmentCreator.php:294
+#: src/Order/ShipmentCreator.php:328
 #, php-format
 msgid "Tassi is not answering (%s). Try again later with the \"Tassi: create or retry the shipment\" action."
 msgstr ""
 
-#: src/Order/ShipmentCreator.php:308
+#: src/Order/ShipmentCreator.php:342
 msgid "Tassi: shipment not created: "
 msgstr ""
 
-#: src/Order/ShipmentCreator.php:314
+#: src/Order/ShipmentCreator.php:348
 msgid "Fix it, then use the \"Tassi: create or retry the shipment\" action."
 msgstr ""
 
@@ -436,7 +440,7 @@ msgstr ""
 #. translators: %s: product name
 #: src/Order/ShipmentPayload.php:64
 #, php-format
-msgid "the product \"%s\" has no HS code (Commodity code), required for international shipping."
+msgid "the product \"%s\" has no HS code (product Shipping tab) or Commodity code (WooCommerce 11.3+), required for international shipping."
 msgstr ""
 
 #: src/Order/ShipmentPayload.php:81

@@ -13,6 +13,8 @@ final class OrderMeta
     public const TRACKING_NUMBER = '_tassi_tracking_number';
     public const ROUTE_ID = '_tassi_route_id';
     public const OPTION_TYPE = '_tassi_option_type';
+    /** Carrier cost of the chosen option, in euros, before the Tassi commission. */
+    public const CARRIER_COST = '_tassi_carrier_cost';
     /** Attempt that created SHIPMENT_ID: a shipment left without a route by an earlier attempt is an orphan. */
     public const SHIPMENT_ATTEMPT = '_tassi_shipment_attempt';
     /** pending | created | confirmed | needs_action | error | cancelled */
@@ -21,6 +23,12 @@ final class OrderMeta
     public const ATTEMPT = '_tassi_attempt';
     /** Automatic retries after a network failure, a 5xx, a 429 or an idempotency conflict. */
     public const RETRIES = '_tassi_retries';
+
+    /** Metadata of the Tassi shipping item of an order, set when the rate is added to the cart. */
+    public const ITEM_OPTION_TYPE = '_tassi_option_type';
+    public const ITEM_QUOTED_PRICE = '_tassi_quoted_price';
+    public const ITEM_INTERNATIONAL = '_tassi_international';
+    public const ITEM_FALLBACK = '_tassi_fallback';
 
     /** Package status on the carrier side (received by webhook), and the date of that state. */
     public const PACKAGE_STATUS = '_tassi_package_status';

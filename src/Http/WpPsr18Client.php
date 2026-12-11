@@ -20,7 +20,7 @@ final class WpPsr18Client implements ClientInterface
     public function __construct(
         private ResponseFactoryInterface $responses,
         private StreamFactoryInterface $streams,
-        private float $timeout = 10.0,
+        private float $timeout,
     ) {
     }
 

@@ -24,11 +24,13 @@ use Tassi\WooCommerce\Webhook\WebhookController;
  */
 final class Plugin
 {
+    /** Action Scheduler group of every background action of the plugin. */
+    public const AS_GROUP = 'tassi';
+    private const TIMEOUT = 10;
     /** Longest wait for POST /rates: checkout must not hang. */
     private const RATES_TIMEOUT = 5;
 
     private static ?self $instance = null;
-    private bool $booted = false;
     private ?Settings $settings = null;
 
     public static function instance(): self
@@ -38,11 +40,6 @@ final class Plugin
 
     public function boot(): void
     {
-        if ($this->booted) {
-            return;
-        }
-        $this->booted = true;
-
         add_action('init', [$this, 'loadTextDomain']);
 
         (new SettingsPage($this->settings()))->register();
@@ -88,10 +85,10 @@ final class Plugin
         $factory = new Psr17Factory();
         $options = [
             'environment' => $settings->environment(),
-            'http_client' => new WpPsr18Client($factory, $factory, (float) ($timeout ?? $settings->timeout())),
+            'http_client' => new WpPsr18Client($factory, $factory, (float) ($timeout ?? self::TIMEOUT)),
             'request_factory' => $factory,
             'stream_factory' => $factory,
-            'user_agent_suffix' => $this->userAgentSuffix(),
+            'user_agent_suffix' => sprintf('tassi-woocommerce/%s WordPress/%s WooCommerce/%s', TASSI_WC_VERSION, get_bloginfo('version'), defined('WC_VERSION') ? constant('WC_VERSION') : '?'),
         ];
         if ($maxRetries !== null) {
             $options['max_retries'] = $maxRetries;
@@ -115,17 +112,10 @@ final class Plugin
         $settings = $this->settings();
 
         return new RateQuoter(
-            $this->client(min(self::RATES_TIMEOUT, $settings->timeout()), 0),
+            $this->client(self::RATES_TIMEOUT, 0),
             (int) $settings->pickupPointId(),
             $settings->environment() . '|' . substr(hash('sha256', (string) $settings->apiKey()), 0, 12),
         );
-    }
-
-    public function userAgentSuffix(): string
-    {
-        $wc = defined('WC_VERSION') ? constant('WC_VERSION') : '?';
-
-        return sprintf('tassi-woocommerce/%s WordPress/%s WooCommerce/%s', TASSI_WC_VERSION, get_bloginfo('version'), $wc);
     }
 
     /**

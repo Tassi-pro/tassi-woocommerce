@@ -104,7 +104,7 @@ class TassiShippingMethod extends \WC_Shipping_Method
             $missing = self::productNames($contents, static fn (\WC_Product $p): bool => ProductData::hsCode($p) === null);
             if ($missing !== []) {
                 $plugin->logOnce('no-hs-' . $country, $missing, static fn (string $names): string => sprintf(
-                    'International shipping to %s hidden: no HS code for %s. Set the "Commodity code" (Shipping › Customs tab of the product).',
+                    'International shipping to %s hidden: no HS code for %s. Set the "HS code" (Shipping tab of the product) or, in WooCommerce 11.3+, the "Commodity code" (Customs).',
                     $country,
                     $names,
                 ));
@@ -123,7 +123,7 @@ class TassiShippingMethod extends \WC_Shipping_Method
                 'postcode' => (string) ($package['destination']['postcode'] ?? ''),
             ], PackageWeight::roundUp($weight));
         } catch (TassiException $e) {
-            $plugin->log('error', 'POST /rates: ' . ApiErrors::describe($e));
+            $plugin->logOnce('rates-' . $e::class, [], static fn (): string => 'POST /rates: ' . ApiErrors::describe($e), 'error');
             $this->addFallbackRate($package);
 
             return;
@@ -145,10 +145,10 @@ class TassiShippingMethod extends \WC_Shipping_Method
                 'cost' => $quote['total_price'],
                 'package' => $package,
                 'meta_data' => [
-                    '_tassi_option_type' => $quote['option_type'],
-                    '_tassi_quoted_price' => $quote['total_price'],
+                    OrderMeta::ITEM_OPTION_TYPE => $quote['option_type'],
+                    OrderMeta::ITEM_QUOTED_PRICE => $quote['total_price'],
                     // Reused when the shipment is created.
-                    '_tassi_international' => $quote['international'] === null ? '' : ($quote['international'] ? 'yes' : 'no'),
+                    OrderMeta::ITEM_INTERNATIONAL => $quote['international'] === null ? '' : ($quote['international'] ? 'yes' : 'no'),
                 ],
             ]);
         }
@@ -157,19 +157,19 @@ class TassiShippingMethod extends \WC_Shipping_Method
     /** @param array<string,mixed> $package */
     private function addFallbackRate(array $package): void
     {
-        $cost = (string) $this->get_option('fallback_cost', '');
+        $cost = (string) $this->get_option('fallback_cost');
         if ($cost === '' || !is_numeric(wc_format_decimal($cost))) {
             return;
         }
-        $option = (string) $this->get_option('fallback_option', OptionType::STANDARD);
+        $option = (string) $this->get_option('fallback_option');
         $this->add_rate([
             'id' => $this->get_rate_id($option),
             'label' => $this->title,
             'cost' => wc_format_decimal($cost),
             'package' => $package,
             'meta_data' => [
-                '_tassi_option_type' => $option,
-                '_tassi_fallback' => 'yes', // ShipmentCreator then knows Tassi did not confirm the price.
+                OrderMeta::ITEM_OPTION_TYPE => $option,
+                OrderMeta::ITEM_FALLBACK => 'yes', // ShipmentCreator then knows Tassi did not confirm the price.
             ],
         ]);
     }
