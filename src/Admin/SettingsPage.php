@@ -104,13 +104,6 @@ final class SettingsPage
                 'desc' => __('Any delivery to another country is international: every product then needs an HS code.', 'tassi-woocommerce'),
                 'default' => '',
             ],
-            [
-                'type' => 'number',
-                'id' => Settings::OPT_TIMEOUT,
-                'title' => __('Network timeout (s)', 'tassi-woocommerce'),
-                'custom_attributes' => ['min' => 1, 'max' => 60, 'step' => 1],
-                'default' => (string) Settings::DEFAULT_TIMEOUT,
-            ],
             ['type' => 'sectionend', 'id' => 'tassi_wc_section'],
             [
                 'type' => 'title',

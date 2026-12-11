@@ -62,7 +62,7 @@ final class WebhookReceiveTest extends TestCase
     public function testPackageIdIsTheOnlyLookup(): void
     {
         $controller = new WebhookController();
-        $data = ['event_id' => 'evt_1', 'type' => 'package.in_transit', 'package_id' => 0, 'status' => 'in_transit', 'updated_at' => '', 'event' => null];
+        $data = ['event_id' => 'evt_1', 'package_id' => 0, 'status' => 'in_transit', 'updated_at' => '', 'location' => ''];
 
         $controller->process($data);
         $this->assertSame([], Wp::$orderQueries, 'No package id: no order is guessed.');

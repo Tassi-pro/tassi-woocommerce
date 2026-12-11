@@ -6,6 +6,7 @@ namespace Tassi\WooCommerce\Order;
 
 use Tassi\Exception\AuthenticationException;
 use Tassi\Exception\TassiException;
+use Tassi\PackageStatus;
 use Tassi\WooCommerce\Plugin;
 
 /**
@@ -26,8 +27,8 @@ final class PackageSync
 
     public function schedule(): void
     {
-        if (function_exists('as_has_scheduled_action') && !as_has_scheduled_action(self::HOOK, null, 'tassi')) {
-            as_schedule_recurring_action(time() + 5 * MINUTE_IN_SECONDS, HOUR_IN_SECONDS, self::HOOK, [], 'tassi');
+        if (!as_has_scheduled_action(self::HOOK, null, Plugin::AS_GROUP)) {
+            as_schedule_recurring_action(time() + 5 * MINUTE_IN_SECONDS, HOUR_IN_SECONDS, self::HOOK, [], Plugin::AS_GROUP);
         }
     }
 
@@ -50,13 +51,10 @@ final class PackageSync
                 [
                     'relation' => 'OR',
                     ['key' => OrderMeta::PACKAGE_STATUS, 'compare' => 'NOT EXISTS'],
-                    ['key' => OrderMeta::PACKAGE_STATUS, 'value' => PackageStatusUpdater::FINAL, 'compare' => 'NOT IN'],
+                    ['key' => OrderMeta::PACKAGE_STATUS, 'value' => PackageStatus::FINAL, 'compare' => 'NOT IN'],
                 ],
             ],
         ]);
-        if (!is_array($orders)) {
-            return;
-        }
 
         try {
             $client = $plugin->client();
