@@ -3,7 +3,7 @@
  * Plugin Name:       Tassi for WooCommerce
  * Plugin URI:        https://github.com/Tassi-pro/tassi-woocommerce
  * Description:       Shipping rates, shipments, labels and tracking with the Tassi logistics API.
- * Version:           0.1.0
+ * Version:           0.1.1
  * Requires at least: 6.5
  * Requires PHP:      8.1
  * Requires Plugins:  woocommerce
@@ -17,7 +17,7 @@
 
 defined('ABSPATH') || exit;
 
-define('TASSI_WC_VERSION', '0.1.0');
+define('TASSI_WC_VERSION', '0.1.1');
 define('TASSI_WC_FILE', __FILE__);
 define('TASSI_WC_DIR', plugin_dir_path(__FILE__));
 
